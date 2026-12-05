@@ -10,6 +10,7 @@ Right after the brief, before anything is modelled up close, lit or heard, every
 2. [What goes in before the first drawing](#2-what-goes-in-before-the-first-drawing)
    - [The plan in 2D](#the-plan-in-2d)
 3. [Drawing it](#3-drawing-it)
+   - [Close-ups](#close-ups)
 4. [Showing it, and the first yes](#4-showing-it-and-the-first-yes)
 5. [Walking it in lines, and the second yes](#5-walking-it-in-lines)
    - [When they say to skip](#when-they-say-to-skip)
@@ -52,6 +53,7 @@ export const PLAN = [
   { name: "Parked rover", h: 3, rect: [-11.5, 49.5, 3.7, 7.4, 0.15] }, // x, z, width, depth, ry
   { name: "Colonists' dome", h: 22, round: [0, 150, 22] },             // x, z, radius
   { name: "Tower A", h: 46, pts: [[18, 45], [32, 45], [32, 61], [18, 61]] },
+  { name: "Glass bridge", y0: 21.5, h: 23.8, rect: [33, 54, 3.6, 25.5, 0.6] },  // y0: held off the ground
 ];
 ```
 
@@ -71,7 +73,7 @@ node <skill>/scripts/sketch.mjs <slug>              # the sheet
 node <skill>/scripts/sketch.mjs <slug> --walk       # and the walk, as a line animatic (walk.mp4)
 ```
 
-The script opens the scene's own page with `?lines=1&quality=high`: `main.js` builds the place exactly as a visitor's page does and stops there, before any bake, light, weather or frame, and the drawing ([scripts/sketch/draw.js](../scripts/sketch/draw.js)) is added to it. It writes `<out>/rNN/` under `$FOV_OUT/<slug>/sketch` (or the system temp folder): `sheet.png`, the plan and the six frames on their own (`plan.png`, `shot-N.png`) and `round.json`.
+The script opens the scene's own page with `?lines=1&quality=high`: `main.js` builds the place exactly as a visitor's page does and stops there, before any bake, light, weather or frame, and the drawing ([scripts/sketch/draw.js](../scripts/sketch/draw.js)) is added to it. It writes `<out>/rNN/` under `$FOV_OUT/<slug>/sketch` (or the system temp folder): `sheet.png`, the plan and the six frames on their own (`plan.png`, `shot-N.png`), the close-ups (`closeups.png`, `close-N.png`: [below](#close-ups)) and `round.json`.
 
 Each drawing of a changed place is a new round, numbered in the sketch file, with its date and its record: a fingerprint of every piece, what stops a walker, the six frames, the walk and the lamps. Drawing an unchanged place draws the same round again. Pieces that are new or changed since the approved round, or before any yes since the round before, are drawn in red; detail added to an approved round is drawn in blue; lamps moved or added are drawn in red too; and the sheet says how many of each there are and how many are gone. A round that changes only lamps needs the drawing's yes alone: the walk in lines that was approved still stands (`lampsOnly` and `stage` in `rounds.mjs`).
 
@@ -79,11 +81,21 @@ Each round also checks the layout before anyone sees it, and prints what the sce
 
 A thing that moves but ends its walk at rest (a ship that lands, a lift that arrives) is built at its resting pose and moved in `update()` without `userData.moves`: the drawing and the check then hold it where it comes to rest, and only what is never at rest (its flame, a turning fan) carries `userData.moves`. The drawing shows it at that one pose; to show its way there, draw a copy with the pose set to a few moments and send those frames beside the sheet.
 
+### Close-ups
+
+A plan and six frames say where things stand, not what each one looks like, so every round also draws the main things one by one, close: `closeups.png` beside the sheet, and each on its own (`close-N.png`). Each is the scene's own models in the same lines (red and blue as on the sheet), through a plain lens, three-quarters from the side the walk sees and raised a little, the thing filling the frame; what stands between it and the camera is cut away so it is seen whole, and what stands behind it stays, for scale. `scene.js` `CLOSEUPS` picks them, up to twelve: names of things in `PLAN`, or `{ name, size, pos, look }` for a view of your own (a doorway at eye height, a sign up close).
+
+```js
+export const CLOSEUPS = ["Port terminal", "Control tower", "Glass bridge", { name: "The lock's door", size: "2.4 m high", pos: [3, 1.5, 128], look: [0, 1.4, 133] }];
+```
+
+Without it the biggest things in `PLAN` are drawn, a series ("Tower A" to "Tower F", "Shops 1" to "Shops 4") once, and without `PLAN` the biggest blockers, unnamed. Choose them: what the person will judge by its shape (a building's front, a vehicle, a monument), not what only fills a corner. Send the close-ups with the sheet every round; their shapes are agreed with it.
+
 The sheet carries the scene's title and lede, the weather in a line, the round and its status, the plan (every part from above, the lamps with a number, their height and the lux straight under each, a lamp that moves where it starts with its route dashed, the walk from its start to an arrow, each frame as a numbered wedge of what it takes in, a 5 m grid, a scale bar), the six frames with their names and what each sees, a key, the walk's length and time, and the parts, triangles and fingerprint.
 
 ## 4. Showing it, and the first yes
 
-Send the sheet to whoever asked for the scene, with the walk when the walk matters. Say in a line what the drawing leaves out: light, materials, weather and sound come next, on these models. Ask about what it shows: what stands where, how big, how detailed, where the walk goes, what each frame looks at.
+Send the sheet and the close-ups to whoever asked for the scene, with the walk when the walk matters. Say in a line what the drawing leaves out: light, materials, weather and sound come next, on these models. Ask about what it shows: what stands where, how big, how detailed, where the walk goes, what each frame looks at.
 
 Change the models on their notes and draw again; every round's folder is kept. Their yes is recorded with
 
