@@ -112,9 +112,11 @@ test("init starts a project that can be installed from a clone, and the skill it
   const run = node([path.join(SKILL, "bin", "fov-maker.mjs"), "init", dir]);
   assert.equal(run.status, 0, run.stderr);
   const pkg = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8"));
-  // from a clone the project depends on that folder; from an installed package, on the release
+  // from a clone the project depends on that folder, named relative to the project so the two can
+  // move together; from an installed package, on the release
   const { version } = JSON.parse(read("package.json"));
-  assert.equal(pkg.devDependencies["fov-maker"], SKILL.split(path.sep).includes("node_modules") ? `^${version}` : `file:${SKILL}`);
+  assert.equal(pkg.devDependencies["fov-maker"], SKILL.split(path.sep).includes("node_modules") ? `^${version}` : `file:${path.relative(dir, SKILL).split(path.sep).join("/")}`);
+  assert.ok(existsSync(path.resolve(dir, pkg.devDependencies["fov-maker"].replace(/^file:/, ""), "bin", "fov-maker.mjs")) || !pkg.devDependencies["fov-maker"].startsWith("file:"), "the file: path leads to the skill");
   for (const dep of ["three", "playwright", "sharp"]) assert.ok(pkg.devDependencies[dep], `the project asks for ${dep}`);
   for (const host of ["public/demos/_shared/stage.js", "public/demos/_shared/xr.js", "public/demos/_shared/xr-runtime.js", "scripts/showcase/static-server.mjs", "lib/showcase-policy.mjs"]) assert.ok(existsSync(path.join(dir, host)), `${host} is written`);
   const installed = path.join(dir, ".claude", "skills", "fov-maker-v2");

@@ -414,7 +414,7 @@ void main() {
         lastX = h.x;
         lastZ = h.z;
         if (dt > 0 && frame > 1) speed += (Math.min(6, moved / dt) - speed) * (1 - Math.exp(-dt / 0.35));
-        stride += dt * 1.85 * Math.PI * 2 * Math.min(1, speed / 1.2);
+        stride += dt * (BODY.gait?.cadence ?? 1.85) * Math.PI * 2 * Math.min(1, speed / 1.2);
         if (lights.update(h)) shadowsDue = true;
         // (a lamp that moves redraws its shadow map every frame, and its
         // beam in the air goes with it)
@@ -424,6 +424,7 @@ void main() {
           const l = world.list[i];
           uniforms.uMvPos.value[k].copy(l.pos);
           uniforms.uMvDir.value[k].subVectors(l.aim, l.pos).normalize();
+          uniforms.uMvI.value[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.cd * (l.gain ?? 1));
         });
         placeArgs.time = T;
         placeArgs.dt = dt;

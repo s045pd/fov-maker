@@ -65,7 +65,7 @@ Most of these were found only when a person walked the scene on their own machin
 9. **Things read as what they are made of, on the screen they are judged on.** Before repainting, switch the air off and measure: by day it once took three quarters of the colour off everything near ([lookdev.md](references/lookdev.md#on-the-screen-it-is-judged-on-moving-and-stopped)).
 10. **What is heard passes too.** A sound that must pass for real is a recording (ElevenLabs, where the brief asked for it), not rounds spent on a synthesis. Nobody building can hear the page: record it, count it, and send the recording ([step 6](#6-sound)).
 11. **Agreed in lines, walked in lines, then built to the millimetre.** The lamps are placed in the drawing too. Any change beyond detail is drawn and shown again ([steps 2 to 4](#2-lay-the-place-out-in-its-true-shapes-draw-it-in-lines-and-show-it-first-yes)).
-12. **Asked at the start, not half way**: a real machine, a headset, the sound, how many lookdev rounds ([step 1](#1-the-brief-and-four-questions-asked-now)).
+12. **Asked at the start, not half way**: a real machine, a headset, the sound, how many lookdev rounds, a plan first or not, each answered before anything is built ([step 1](#1-the-brief-and-five-questions-asked-now)).
 13. **Shown before it ships, when asked**: each round of notes on a preview they can open; it ships at their word.
 14. **Every step's cost is recorded** and reported with the total.
 
@@ -73,7 +73,7 @@ Most of these were found only when a person walked the scene on their own machin
 
 If the host has its own procedure for making a skill or a page (an issue and a claim, model labels, cost tables, gates, stage reports), it applies in full; this is what is particular to these scenes. Start the step ledger before step 1 ([tooling-and-release.md](references/tooling-and-release.md#5-the-ledger)).
 
-### 1. The brief, and four questions asked now
+### 1. The brief, and five questions asked now
 
 Settle in a few lines, before any code:
 
@@ -81,12 +81,13 @@ Settle in a few lines, before any code:
 - **What stands there**, at real sizes looked up; **what lights it**: the fittings such a place has and the lux under them; **what the walk passes**, in order (it is also the card clip and the poster).
 - **How it differs** from every scene in [references/scenes.md](references/scenes.md), and that the kit can do it ([the table above](#what-the-kit-can-do-and-what-it-cannot-yet)).
 
-Then ask whoever wants the scene four things, now, and write each answer with their own words in `config.js` `ASKED` (`new-scene.mjs` prints the questions; the check fails until all four are answered):
+Then ask whoever wants the scene five things, and **stop until every one is answered**: nothing is built on a guessed answer. Ask with your own multiple-choice tool where you have one (in Claude Code, AskUserQuestion: it takes four questions a call, so ask twice; `new-scene.mjs --questions` prints all five in its shape), otherwise in one message, and end your turn. Write each answer with their own words in `config.js` `ASKED` (the check fails until all five are answered):
 
 - **A real machine?** Whether it is timed and looked at on a real machine at its screen's size, and which ([step 8](#8-measure-it-on-the-target-machine)).
 - **A headset?** If not, the page has no VR button and `check-vr.mjs` is not run.
 - **The sound**: recorded with ElevenLabs, made in code, or none. With ElevenLabs, ask for the key (`ELEVENLABS_API_KEY` where the sound tools run) now.
 - **How many lookdev rounds.** Suggest about ten; `lookdev.mjs` stops there until they say to go on.
+- **The plan in 2D first?** Whether they agree the place as a plan before any model is built (footprints, heights, lamps, the walk, the six frames), or go straight to the 3D line sketch. Suggest the plan first: a layout that is wrong costs nothing to change there.
 
 Asked for topics, give ten that differ in place, light and weather, each written as what the chest camera sees, on a page they can pick from. Given a place, start on its most likely reading and say which you chose.
 
@@ -96,15 +97,15 @@ Asked for topics, give ten that differ in place, light and weather, each written
 node <skill>/scripts/new-scene.mjs <slug> [--with animals,floors,slopes,people]
 ```
 
-Take the modules the place needs now. Then:
+Take the modules the place needs now. Where they asked for **the plan in 2D first** (`ASKED.plan.first`), start with it and build no model yet: `scene.js` `PLAN` lists every thing as a footprint (`box`, `rect`, `round` or `pts`) and the height of its top, beside `LAMPS`, `PATH` and the six `SHOTS`. Draw it with `sketch.mjs <slug> --plan`, send the sheet, change it on their notes and draw again, and record the yes with `--approve-plan "their words"`; the 3D drawing below refuses to start until then, and its plan shows the agreed footprints dashed under the models ([sketch.md](references/sketch.md#the-plan-in-2d)). Then:
 
 1. **`config.js`**: `ASKED`, the brief, the weather in a line, the extents; delete `sample: true`.
-2. **`scene.js`**: every thing at its real size and in its real shape as seen from a few steps away (a gable's pitch, a skip's raked ends, a doorway's depth, steps and kerbs), what stops a walker (`BLOCKERS`), the lamps (where they hang and point, how wide they throw, the lux under them: settled here, not in lookdev), the `PATH` and the six `SHOTS`. Where animals or people live and walk goes on the drawing as labels; what moves is not drawn. These are the scene's own models, not stand-ins ([kit.md](references/kit.md#scenejs)).
+2. **`scene.js`**: every thing at its real size and in its real shape (on its agreed footprint, where there is a plan) as seen from a few steps away (a gable's pitch, a skip's raked ends, a doorway's depth, steps and kerbs), what stops a walker (`BLOCKERS`), the lamps (where they hang and point, how wide they throw, the lux under them: settled here, not in lookdev), the `PATH` and the six `SHOTS`. Where animals or people live and walk goes on the drawing as labels; what moves is not drawn. These are the scene's own models, not stand-ins ([kit.md](references/kit.md#scenejs)).
 3. **The walk at a walking pace**: `PLACE.duration` about the path's length over `BODY.walk`, the points about evenly spaced.
 4. **The words**: rewrite the comment at the head of each file you change, and the title, description and note in `index.html`; the kit's words describe another place. Keep the `Powered by https://skillbay.dev` line at the top of every file and the corner link in `index.html`.
 5. **The labels** and a sentence of what each frame sees, in `<app>/scripts/showcase/sketch-<slug>.json`.
 
-No light, material, weather or close detail yet. Draw it:
+No light, material, weather or close detail yet. Draw it (each round also reports, before anyone sees it, what the scene check would refuse: the walk nearer than 0.8 m to a solid, a frame standing where a body cannot, anything a walker could pass through; fix those first):
 
 ```bash
 node <skill>/scripts/sketch.mjs <slug> --walk     # the sheet (plan + six frames through the scene's own lens) and the walk, in lines
@@ -169,7 +170,7 @@ node <app>/scripts/showcase/check-<slug>.mjs <slug>                # the same, p
 node <skill>/scripts/check-vr.mjs <slug>        # in an emulated headset with an Xbox pad, where one was asked for
 ```
 
-`asked` fails until the four questions are answered. `sketch` holds the scene to its approved drawing (every drawn piece within a millimetre, nothing added but detail, the same solids, frames, walk and lamps) and to the walk's yes, unless skipped. `live` is the only part that draws the frame a visitor gets. After a fix, rerun only the part that failed (`check-scene.mjs <slug> --only walk`, `check-vr.mjs <slug> --only visionpro`); the parts are listed in [tooling-and-release.md](references/tooling-and-release.md#2-the-seven-scripts). Then walk the whole place yourself: into every object, round the back of the big ones, up to the fence. Anything the scene adds that the headset draws differently is in [vr.md](references/vr.md#5-when-a-scene-adds-something).
+`asked` fails until the five questions are answered. `sketch` holds the scene to the plan's yes where the plan in 2D was asked for first, to its approved drawing (every drawn piece within a millimetre, nothing added but detail, the same solids, frames, walk and lamps) and to the walk's yes, unless skipped. `live` is the only part that draws the frame a visitor gets. After a fix, rerun only the part that failed (`check-scene.mjs <slug> --only walk`, `check-vr.mjs <slug> --only visionpro`); the parts are listed in [tooling-and-release.md](references/tooling-and-release.md#2-the-seven-scripts). Then walk the whole place yourself: into every object, round the back of the big ones, up to the fence. Anything the scene adds that the headset draws differently is in [vr.md](references/vr.md#5-when-a-scene-adds-something).
 
 ### 8. Measure it on the target machine
 

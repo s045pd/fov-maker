@@ -33,7 +33,7 @@ const { version } = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "ut
 // the release.
 const FROM_PACKAGE = ROOT.split(path.sep).includes("node_modules");
 const DEPS = {
-  "fov-maker": FROM_PACKAGE ? `^${version}` : `file:${ROOT}`,
+  "fov-maker": FROM_PACKAGE ? `^${version}` : "file:", // the clone's path, relative to the project (init)
   three: "0.186.0",
   playwright: "1.58.2",
   sharp: "^0.35.5",
@@ -140,7 +140,8 @@ function init(dir) {
   pkg.devDependencies ??= {};
   for (const [name, range] of Object.entries(DEPS)) {
     if (pkg.dependencies?.[name] || pkg.devDependencies[name]) continue;
-    pkg.devDependencies[name] = range;
+    // a clone is named relative to the project, so the two can move together
+    pkg.devDependencies[name] = range === "file:" ? `file:${path.relative(dir, ROOT).split(path.sep).join("/") || "."}` : range;
     added.push(name);
   }
   pkg.scripts ??= {};

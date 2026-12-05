@@ -136,9 +136,11 @@ The rule: if a visitor can see it at body height, the visitor cannot pass throug
 
 **Give every model its solids as you build it.** A solid is an upright box that may be turned: `solid(cx, cz, hx, hz, ry)`, or `solidLocal(x, z, ry, x0, x1, z0, z1)` for a box given in the thing's own frame. Return them all from `buildPlace` as `solids`.
 
+- Round things (a tank, a tower, a dome's ring beam) take `roundSolid(cx, cz, R)`: four bars every 45 degrees that leave no gap out to R and reach at most 8% past it. A straight run on the ground (a pipe, a low wall, a kerb you cannot step over) takes `runSolid([x, z], [x, z], halfWidth)`. Both are in `kit.js`.
 - Use several boxes for one thing when its outline is not a box: a tractor is its cab unit and its chassis, a gantry is eight (bogies, sill beams, stair tower, the gear on the deck).
 - Turn the box with the thing. An axis-aligned box round a lorry parked at 30 degrees leaves invisible walls off its corners, which is as bad as walking through it.
-- Anything lower than 0.3 m is stepped over (a pallet flat on the ground, a kerb, a hose) and needs no solid. Anything whose underside is above 1.75 m is walked under.
+- Anything lower than 0.3 m is stepped over (a pallet flat on the ground, a kerb, a hose) and needs no solid. Anything whose underside is above 1.75 m is walked under. In between counts as something to walk into, a platform too: a pad or plinth 0.35 m high is a wall to the check unless it is lowered under 0.3 m, given a solid, or stood on with `heightAt` (the floors module).
+- A thing that drives about (a rover, a cart) is no solid, because solids stand still: mark its meshes `userData.moves` and `userData.passable` (the check then leaves them out) and hand `buildPlace` a `push(pos)` that shoves the body out of its footprint plus 0.3 m.
 - Fences, railings and chains are solids too, thin ones (a half-width of 0.05 m is fine).
 - Blockers and solids are different lists for different jobs. A blocker casts the baked shadows and must sit *inside* its object ([light-air-water.md](light-air-water.md#3-shadows-baked-once-and-the-25d-rule)); a solid stops a body and should *cover* its object. A skip's blocker is the box over its foot and its solid is the box round its rim.
 
@@ -148,14 +150,15 @@ The rule: if a visitor can see it at body height, the visitor cannot pass throug
 
 ```js
 const report = window.__SKILLBAY__.study().act({ walkThroughs: true });
-// { points: 0, tested: 88517, where: [] }    where: the worst 2 m cells as [x, z, points]
+// { points: 0, tested: 88517, where: [] }    where: the worst 2 m cells as [x, z, points, piece]
+// piece: the first thing found walked through there, { mesh, size: [x, y, z], low, top }
 ```
 
 The answer must be zero, and `check-scene.mjs` fails the scene when it is not. On the first scene it tested 1.9 million points in a third of a second; with one tractor's solids taken away it reported 143,000 points along that tractor. Run it after every change to the place: when it is not zero, `where` says which spots need a solid.
 
 What the lava fortress taught about reading it:
 
-- **The check's message names only the three worst cells.** Fixing those three and running the whole check again found three more, twice. Read the full `where` (twelve cells) from the page, or list every spot with the triangle's material colour and its height range, and fix them all in one pass.
+- **The check's message used to name only the three worst cells**, and fixing those found three more, twice. It now lists all twelve with the piece in each (its size and its height range), and the line drawing reports the same before anyone is shown it ([sketch.md](sketch.md#3-drawing-it)): fix them all in one pass.
 - **A building on the edge of `WORLD.walk`.** Up to that scene, `clear()` pushed a point out of the solids and then clamped it to the walk's bounds, and called it free if it ended where it started. A solid reaching past the bound pushed a point on the bound outwards, the clamp put it straight back, and 2,700 points on two stores' end walls passed as standing room. `clear()` and `free()` now refuse a point outside the bounds and compare before the clamp. A scene copied from an older kit still has the old test: take the new `player.js`.
 - **Heaps, piles and anything with a ragged edge.** A solid worked out from the shape's formula ("where the slope is 0.3 m high, times 0.82") missed the wobble and the lumps lying on the slope: six heaps showed lumps 0.3 to 0.5 m high outside their solids. Measure instead: sample the slope and every lump as they are made, keep the furthest point 0.3 m or more up, and set the solid 0.3 m inside that (a body is 0.38 m round).
 - **Things that hang at head height.** A bellows' pull handle at 1.71 m was the only part of a forge a walker could put their face through. Anything hanging between 0.3 and 1.75 m (a handle, a lamp on a chain, a sign on a bracket) needs a solid on the floor under it.

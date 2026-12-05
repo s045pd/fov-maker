@@ -59,12 +59,14 @@ if ((await askedOf(dir))?.sound?.by === "none") {
 }
 // the walker's step, read from the scene's own player.js so this cannot drift from it
 const player = readFileSync(path.join(dir, "player.js"), "utf8");
-const pace = /const freq = speed > ([\d.]+) \? ([\d.]+) : ([\d.]+);\s*\n\s*phase \+= dt \* freq \* Math\.PI \* 2 \* Math\.min\(1, speed \/ ([\d.]+)\);/.exec(player);
+// (the steps a second are config.js BODY.gait's, else the numbers written after ??)
+const pace = /const freq = speed > ([\d.]+) \? (?:G\.runCadence \?\? )?([\d.]+) : (?:G\.cadence \?\? )?([\d.]+);\s*\n\s*phase \+= dt \* freq \* Math\.PI \* 2 \* Math\.min\(1, speed \/ ([\d.]+)\);/.exec(player);
 if (!pace || !/const bob = Math\.cos\(phase\) \* /.test(player)) {
-  console.error("player.js no longer advances its step phase the way this script expects (freq, phase += dt * freq * 2π, bob = cos(phase)); bring record-sound.mjs up to date with it first");
+  console.error("player.js no longer advances its step phase the way this script expects (freq from BODY.gait, phase += dt * freq * 2π, bob = cos(phase)); a scene made before BODY.gait: copy the kit's player.js step cycle over, or bring record-sound.mjs up to date with it first");
   process.exit(2);
 }
 const [runAbove, runFreq, walkFreq, full] = pace.slice(1).map(Number);
+const gaitRead = /G\.cadence \?\?/.test(player);
 
 const browser = await launch([]);
 let report;
@@ -77,7 +79,7 @@ try {
   if (flags["no-pack"]) await page.route(`**/demos/${slug}/sound.js`, (route) => route.fulfill({ contentType: "text/javascript; charset=utf-8", body: readFileSync(path.join(dir, "sound.js"), "utf8").replace(/^const SOUND_PACK = .*$/m, "const SOUND_PACK = null;") }));
   await page.goto(`${origin}/__record`);
   report = await page.evaluate(
-    async ({ slug, seconds0, speed, runAbove, runFreq, walkFreq, full }) => {
+    async ({ slug, seconds0, speed, runAbove, runFreq, walkFreq, full, gaitRead }) => {
       const RATE = 48000;
       const { WEATHER, BODY, DAY, SOUNDSCAPE } = await import(`/demos/${slug}/config.js`);
       const scape = SOUNDSCAPE ?? null;
@@ -105,7 +107,8 @@ try {
         window.AudioContext = Real;
         for (let k = 0; k < 400 && sound.footsteps?.pack === "wanted"; k++) await new Promise((r) => setTimeout(r, 25));
         const sp = kind === "still" || kind === "calls" ? 0 : walk;
-        const freq = sp > runAbove ? runFreq : walkFreq;
+        const G = gaitRead ? BODY.gait ?? {} : {};
+        const freq = sp > runAbove ? G.runCadence ?? runFreq : G.cadence ?? walkFreq;
         const falls = [];
         let phase = 0, i = 0, seen = 0;
         // a throw inside a step leaves the render suspended for ever, with
@@ -190,7 +193,7 @@ try {
         files: { "walk.wav": wav(heard), "boots.wav": wav(boots), "still.wav": wav(still), ...(calls ? { "calls.wav": wav(calls) } : {}) },
       };
     },
-    { slug, seconds0, speed: flags.speed ? Number(flags.speed) : null, runAbove, runFreq, walkFreq, full },
+    { slug, seconds0, speed: flags.speed ? Number(flags.speed) : null, runAbove, runFreq, walkFreq, full, gaitRead },
   );
   if (problems.length) throw new Error(problems.join("\n"));
 } finally {

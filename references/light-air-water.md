@@ -45,7 +45,7 @@ Lamp colours used so far, linear RGB: warm white LED `[1.0, 0.84, 0.68]`, high-p
 
 **At most ten lamps light anything.** Choose the ten whose pools the visitor walks through. Every other lamp in view is lit glass (section 4) with no light of its own, which is also how far windows, marker lamps and a town across the water are done.
 
-**Lamps hold still.** Their shadows and the light in the air are baked when the page loads. A failing tube is its glass flickering (`update` changes `material.uniforms.uColor`), and the pool under it holds steady, which no critic has noticed. A flame flickers in strength only (`flicker`). Up to two lamps may move (`move`, headlights driving past): those are left out of everything baked, hold a real shadow map redrawn every frame, and their beams in the air are marched as the picture is drawn, without shadow ([kit.md](kit.md#lamps-lightsjs)).
+**Lamps hold still.** Their shadows and the light in the air are baked when the page loads. A failing tube is its glass flickering (`update` changes `material.uniforms.uColor`), and the pool under it holds steady, which no critic has noticed. A flame flickers in strength only (`flicker`). Up to two lamps may move (`move`, headlights driving past; its `gain` dims it to nothing, an engine that burns for a while): those are left out of everything baked, hold a real shadow map redrawn every frame, and their beams in the air are marched as the picture is drawn, without shadow ([kit.md](kit.md#lamps-lightsjs)).
 
 ## 2. What each fitting throws
 

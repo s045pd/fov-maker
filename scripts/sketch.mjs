@@ -10,6 +10,8 @@
 // given for, and check-scene.mjs then holds the build to that round to the
 // millimetre (references/sketch.md).
 //
+//   node <skill>/scripts/sketch.mjs <slug> --plan [--out <dir>]       the plan in 2D, before any model (scene.js PLAN)
+//   node <skill>/scripts/sketch.mjs <slug> --approve-plan "the words of the yes to the plan"
 //   node <skill>/scripts/sketch.mjs <slug | kit> [--out <dir>] [--walk [fps]] [--size 1440x810] [--root <asset root>]
 //   node <skill>/scripts/sketch.mjs <slug> --approve "the words of the yes"
 //   node <skill>/scripts/sketch.mjs <slug> --approve-walk "the words of the yes, after walking it"
@@ -26,7 +28,11 @@
 // $FOV_OUT/<slug>/sketch when FOV_OUT is set, otherwise to a folder under the
 // system temp folder.
 //
-// --approve records the yes for the latest round, and only while the build
+// --plan draws the plan in 2D alone, from scene.js PLAN (each thing's
+// footprint and height), the lamps, the walk and the frames, with no model:
+// where the brief asked for it (config.js ASKED.plan.first) the 3D drawing
+// waits for its yes (--approve-plan), so nothing is modelled on a plan that
+// is still to change. --approve records the yes for the latest round, and only while the build
 // is still exactly what that round drew; --approve-walk the yes after walking
 // that same round in lines (--live). --skip records that whoever asked for
 // the scene said to go straight to it without either step, --skip-walk
@@ -41,7 +47,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { APP, KIT, SKILL, args, launch, serve, sharp, startStaticServer } from "./lib.mjs";
+import { APP, KIT, SKILL, args, askedOf, launch, serve, sharp, startStaticServer } from "./lib.mjs";
 import { baselineFor, differences, emptySketch, heldTo, keepLists, missing, packList, roundFor, stage, unpackList } from "./sketch/rounds.mjs";
 
 /** Where a scene's sketch file lives: beside its check, never in the demo
@@ -134,9 +140,75 @@ export async function overlay(slug, dir, browser, root) {
   }
 }
 
+const demoDir = (slug) => (slug === "kit" ? KIT : path.join(APP, "public", "demos", slug));
+const outDir = (slug, out) => (out ? path.resolve(out) : process.env.FOV_OUT ? path.join(path.resolve(process.env.FOV_OUT), slug, "sketch") : path.join(tmpdir(), "fov-maker", slug, "sketch"));
+
+/** Draw the plan in 2D (scene.js PLAN, the lamps, the walk, the frames), with
+ *  no model drawn: a new round of the plan if it changed since the last. */
+export async function drawPlan(slug, { out, root, date = today() } = {}) {
+  const sk = readSketch(slug) ?? emptySketch();
+  const browser = await launch();
+  let report;
+  try {
+    const s = await linesPage(slug, browser, { root, viewport: { width: 2400, height: 1600 } });
+    try {
+      const now = await s.page.evaluate(() => window.__SKETCH__.planRecord());
+      if (!now.things) throw new Error(`scene.js has no PLAN: list every thing in the place with its footprint and height (references/sketch.md, "The plan in 2D")`);
+      sk.plans ??= [];
+      const last = sk.plans.at(-1), fresh = last?.hash !== now.hash, round = fresh ? (last?.round ?? 0) + 1 : last.round;
+      if (fresh) sk.plans.push({ round, on: date, ...now });
+      const dir = path.join(outDir(slug, out), `plan-r${String(round).padStart(2, "0")}`);
+      mkdirSync(dir, { recursive: true });
+      await s.page.evaluate((o) => window.__SKETCH__.planSheet(o), { round, approved: sk.planApproved?.round === round ? sk.planApproved : null, sees: sk.sees ?? [], date });
+      const sheet = path.join(dir, "plan.png");
+      await s.page.locator("#sheet").screenshot({ path: sheet });
+      report = { slug, round, fresh, ...now, approved: sk.planApproved ?? null, sheet, problems: s.problems };
+      writeFileSync(path.join(dir, "plan.json"), JSON.stringify(report, null, 2) + "\n");
+    } finally {
+      await s.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  if (report.fresh) writeSketch(slug, sk);
+  return report;
+}
+
+/** Record the yes to the latest round of the plan, if the plan is still what it drew. */
+export async function approvePlan(slug, said, { root, date = today() } = {}) {
+  const sk = readSketch(slug);
+  const last = sk?.plans?.at(-1);
+  if (!last) throw new Error(`${slug} has no plan drawn to approve: draw it first (sketch.mjs ${slug} --plan)`);
+  const browser = await launch();
+  try {
+    const s = await linesPage(slug, browser, { root });
+    try {
+      const now = await s.page.evaluate(() => window.__SKETCH__.planRecord());
+      if (now.hash !== last.hash) throw new Error(`the plan is no longer what round ${last.round} drew: draw it again (sketch.mjs ${slug} --plan) and show that round`);
+    } finally {
+      await s.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  sk.planApproved = { round: last.round, on: date, said: String(said) };
+  writeSketch(slug, sk);
+  return sk.planApproved;
+}
+
+/** Whether the 3D drawing may start: where the brief asked for the plan in 2D first, only after its yes. */
+export async function planGate(slug, sk) {
+  const asked = await askedOf(demoDir(slug));
+  if (asked?.plan?.first !== true || sk?.skipped) return null;
+  if (!sk?.planApproved) return `the brief asked for the plan in 2D first ("${asked.plan.said}"): draw it (sketch.mjs ${slug} --plan), show it, and record the yes (--approve-plan "their words") before any model is built`;
+  return null;
+}
+
 /** Draw the place as it is built now: a new round if it changed since the last drawing. */
 export async function drawSketch(slug, { out, walk = 0, size = [1440, 810], root, date = today() } = {}) {
   const sk = readSketch(slug) ?? emptySketch();
+  const gate = await planGate(slug, sk);
+  if (gate) throw new Error(gate);
   const browser = await launch();
   const t0 = Date.now();
   let report;
@@ -144,6 +216,8 @@ export async function drawSketch(slug, { out, walk = 0, size = [1440, 810], root
     const s = await linesPage(slug, browser, { root });
     try {
       const now = await s.record();
+      // what the scene check would refuse later, while the place is still lines (draw.js layout)
+      const layout = await s.page.evaluate(() => window.__SKETCH__.layout());
       const { round, fresh } = roundFor(sk, now);
       if (fresh) sk.rounds.push({ round, on: date, ...now });
       // what changed is drawn in red: since the approved round, or else since the last one shown
@@ -152,10 +226,10 @@ export async function drawSketch(slug, { out, walk = 0, size = [1440, 810], root
       const detailOk = !!base && sk.approved?.round === base.round;
       const { changed, detail, lamps: lampsMoved } = await s.page.evaluate((o) => window.__SKETCH__.setup(o), { labels: sk.labels ?? [], sees: sk.sees ?? [], known: base?.place.list ?? null, detailOk, lamps: base?.lamps ?? null });
       const gone = base?.place.list ? missing(base.place.list, now.place.list) : 0;
-      const baseDir = out ? path.resolve(out) : process.env.FOV_OUT ? path.join(path.resolve(process.env.FOV_OUT), slug, "sketch") : path.join(tmpdir(), "fov-maker", slug, "sketch");
+      const baseDir = outDir(slug, out);
       const dir = path.join(baseDir, `r${String(round).padStart(2, "0")}`);
       mkdirSync(dir, { recursive: true });
-      report = { slug, round, fresh, sketch: sketchFile(slug), since: base?.round ?? null, changed, detail, gone, lampsMoved, approved: sk.approved, files: {} };
+      report = { slug, round, fresh, sketch: sketchFile(slug), since: base?.round ?? null, changed, detail, gone, lampsMoved, approved: sk.approved, layout, files: {} };
       await s.page.evaluate((o) => window.__SKETCH__.sheet(o), { round, sample: !!sk.sample, approved: sk.approved, since: base?.round ?? null, gone, lampsMoved, shotW: size[0], shotH: size[1], date });
       const sheet = path.join(dir, "sheet.png");
       await s.page.locator("#sheet").screenshot({ path: sheet });
@@ -352,6 +426,19 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`the place's lines over ${r.files.length} frames: ${r.sheet}`);
     process.exit(0);
   }
+  if (flags.plan) {
+    const r = await drawPlan(slug, { out: flags.out, root: flags.root });
+    console.log(`plan in 2D, round ${r.round} of ${slug}${r.fresh ? " (new)" : " (unchanged since it was drawn)"}: ${r.things} things, ${r.lamps} lamps, walk ${r.walk} m, ${r.hash}`);
+    console.log(`sheet: ${r.sheet}`);
+    console.log(r.approved?.round === r.round ? `approved: "${r.approved.said}" (${r.approved.on}). Build the things in 3D on it, then draw the line sketch (sketch.mjs ${slug} --walk).` : `not approved yet: show the sheet; record the yes with --approve-plan "their words", then build the models on it.`);
+    for (const p of r.problems) console.log(`PROBLEM ${p}`);
+    process.exit(r.problems.length ? 1 : 0);
+  }
+  if (flags["approve-plan"]) {
+    const a = await approvePlan(slug, flags["approve-plan"] === true ? "" : flags["approve-plan"], { root: flags.root });
+    console.log(`plan approved: round ${a.round}, ${a.on}: "${a.said}". Now build each thing in 3D on its footprint and height, and draw it in lines (sketch.mjs ${slug} --walk): its plan shows the agreed footprints dashed.`);
+    process.exit(0);
+  }
   if (flags.skip || flags["skip-walk"]) {
     const what = flags.skip ? "both" : "walk", s = skip(slug, (flags.skip ?? flags["skip-walk"]) === true ? "" : (flags.skip ?? flags["skip-walk"]), what);
     console.log(what === "both" ? `recorded: straight to the scene, no drawing and no walk in lines ("${s.said}"). check-scene.mjs lets ${slug} through without a sketch.` : `recorded: no walk in lines ("${s.said}"). ${readSketch(slug).approved ? "The scene is held to the approved drawing: model for one metre (detail only), then light it." : "The drawing's yes is still needed (--approve)."}`);
@@ -368,6 +455,10 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   console.log(`round ${report.round} of ${slug}${report.fresh ? " (new)" : " (unchanged since it was drawn)"} in ${report.drawSeconds} s: ${report.parts} parts, ${report.pieces} pieces, ${report.triangles} triangles, fingerprint ${report.fingerprint}`);
   console.log(`sheet: ${report.files.sheet}`);
   if (report.files.walk) console.log(`walk: ${report.walkFrames} frames in ${report.walkSeconds} s: ${report.files.walk}`);
+  const lay = report.layout;
+  console.log(`layout: the walk keeps ${lay.pathClearance ?? "-"} m from ${lay.solids} solids (0.8 needed); frames standing ${lay.shots.filter((x) => x.stands).length} of ${lay.shots.length}; ${lay.walkThroughs ? `${lay.walkThroughs.points} points walked through of ${lay.walkThroughs.tested} tested` : "walk-throughs not checked (an older kit/main.js)"}`);
+  for (const p of lay.problems) console.log(`LAYOUT ${p}`);
+  if (lay.problems.length) console.log("fix these before the drawing is shown: check-scene.mjs refuses each of them (references/sketch.md)");
   if (report.since) console.log(`since round ${report.since}: ${report.changed} pieces new or changed (red), ${report.detail} pieces of detail added (blue), ${report.gone} gone, ${report.lampsMoved} lamps moved or new (red)`);
   const onlyDetail = report.approved && report.since === report.approved.round && !report.changed && !report.gone && !report.lampsMoved;
   const onlyLamps = report.approved && report.since === report.approved.round && !report.changed && !report.gone && !report.detail && report.lampsMoved;

@@ -8,6 +8,7 @@ Right after the brief, before anything is modelled up close, lit or heard, every
 
 1. [Why the scene is agreed in lines](#1-why-the-scene-is-agreed-in-lines)
 2. [What goes in before the first drawing](#2-what-goes-in-before-the-first-drawing)
+   - [The plan in 2D](#the-plan-in-2d)
 3. [Drawing it](#3-drawing-it)
 4. [Showing it, and the first yes](#4-showing-it-and-the-first-yes)
 5. [Walking it in lines, and the second yes](#5-walking-it-in-lines)
@@ -41,6 +42,28 @@ A label is written at a point of the place: on the plan it always shows; in a fr
 
 How far to take the models before the first drawing: every shape that shows from a few steps away, true to size. A gable's pitch, a skip's raked ends, the arm and the floods on a pole, a doorway's depth, steps, rails and kerbs are shapes; they are drawn and agreed. Bolts, plates, hinges, seams, lettering, a cable run along a wall are detail, added in the next step without a new round ([§6](#6-held-to-it)). A first round may be rougher, to settle the layout, if that is what they want to see first; the round that gets the yes has every shape, because nothing drawn in it can move afterwards.
 
+### The plan in 2D
+
+Where the brief asked for it (`ASKED.plan.first`, the fifth question), the place is agreed first as a plan, and no model is built until it is: a layout that is wrong (too little in it, a tower in the wrong place, a walk that misses what matters) costs nothing to change on a plan, and a day of modelling to change in 3D. `scene.js` exports `PLAN`, one entry for every thing in the place, with its name, the height of its top and its footprint:
+
+```js
+export const PLAN = [
+  { name: "Port terminal", h: 12, box: [13, -4, 38, 28] },           // x0, z0, x1, z1
+  { name: "Parked rover", h: 3, rect: [-11.5, 49.5, 3.7, 7.4, 0.15] }, // x, z, width, depth, ry
+  { name: "Colonists' dome", h: 22, round: [0, 150, 22] },             // x, z, radius
+  { name: "Tower A", h: 46, pts: [[18, 45], [32, 45], [32, 61], [18, 61]] },
+];
+```
+
+With `LAMPS`, `PATH` and the six `SHOTS` (and their sentences in the sketch file), that is all the plan needs; `buildPlace` may return nothing yet. Write the footprints from the same numbers the models will be built from (a layout block at the top of `scene.js`), so the 3D build cannot drift from them.
+
+```bash
+node <skill>/scripts/sketch.mjs <slug> --plan                        # plan-rNN/plan.png
+node <skill>/scripts/sketch.mjs <slug> --approve-plan "their words"
+```
+
+The sheet is the plan from above with each thing's outline, name and height, every lamp with its 10 and 2 lux outlines, the walk and the six frames' wedges, beside a table of every thing (footprint and height) and the six frames in words. Models already built are not drawn on it. A changed plan is a new round of the plan (`plans` in the sketch file); the yes is recorded against the latest round while the plan still matches it (`planApproved`). Until then `sketch.mjs` refuses to draw in 3D and `check-scene.mjs`'s `sketch` part fails. Once the models are built, every 3D round draws the agreed footprints dashed in blue under them on its plan, so a thing that left its footprint shows at a glance.
+
 ## 3. Drawing it
 
 ```bash
@@ -51,6 +74,10 @@ node <skill>/scripts/sketch.mjs <slug> --walk       # and the walk, as a line an
 The script opens the scene's own page with `?lines=1&quality=high`: `main.js` builds the place exactly as a visitor's page does and stops there, before any bake, light, weather or frame, and the drawing ([scripts/sketch/draw.js](../scripts/sketch/draw.js)) is added to it. It writes `<out>/rNN/` under `$FOV_OUT/<slug>/sketch` (or the system temp folder): `sheet.png`, the plan and the six frames on their own (`plan.png`, `shot-N.png`) and `round.json`.
 
 Each drawing of a changed place is a new round, numbered in the sketch file, with its date and its record: a fingerprint of every piece, what stops a walker, the six frames, the walk and the lamps. Drawing an unchanged place draws the same round again. Pieces that are new or changed since the approved round, or before any yes since the round before, are drawn in red; detail added to an approved round is drawn in blue; lamps moved or added are drawn in red too; and the sheet says how many of each there are and how many are gone. A round that changes only lamps needs the drawing's yes alone: the walk in lines that was approved still stands (`lampsOnly` and `stage` in `rounds.mjs`).
+
+Each round also checks the layout before anyone sees it, and prints what the scene check would later refuse (`LAYOUT ...` lines, and `layout` in `round.json`): the walk passing nearer than 0.8 m to a solid, a frame standing where a body cannot, and any surface between 0.3 m and 1.75 m up that a walker could pass through, each with the piece it is on and its size (a step 0.35 m high is a thing to lower under 0.3 m or to stand on with `heightAt`). Fix those before the sheet is sent.
+
+A thing that moves but ends its walk at rest (a ship that lands, a lift that arrives) is built at its resting pose and moved in `update()` without `userData.moves`: the drawing and the check then hold it where it comes to rest, and only what is never at rest (its flame, a turning fan) carries `userData.moves`. The drawing shows it at that one pose; to show its way there, draw a copy with the pose set to a few moments and send those frames beside the sheet.
 
 The sheet carries the scene's title and lede, the weather in a line, the round and its status, the plan (every part from above, the lamps with a number, their height and the lux straight under each, a lamp that moves where it starts with its route dashed, the walk from its start to an arrow, each frame as a numbered wedge of what it takes in, a 5 m grid, a scale bar), the six frames with their names and what each sees, a key, the walk's length and time, and the parts, triangles and fingerprint.
 

@@ -142,7 +142,12 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
     assert.equal(typeof asked.vr.want, "boolean", "ASKED.vr.want: true or false");
     assert.ok(["elevenlabs", "code", "none"].includes(asked.sound.by), 'ASKED.sound.by: "elevenlabs", "code" or "none"');
     assert.ok(Number.isInteger(asked.rounds.count) && asked.rounds.count >= 1, "ASKED.rounds.count: how many lookdev rounds (about ten is the suggestion)");
-    pass("asked", { device: asked.device.test ? asked.device.which : "no real machine", vr: asked.vr.want, sound: asked.sound.by, rounds: asked.rounds.count });
+    // the fifth, asked since the plan in 2D came in (a scene made before it has no key, and passes)
+    if ("plan" in asked) {
+      assert.ok(asked.plan && typeof asked.plan.said === "string" && asked.plan.said.trim(), `ASKED.plan is not answered: ${ask}`);
+      assert.equal(typeof asked.plan.first, "boolean", "ASKED.plan.first: true for the plan in 2D first, for a yes before any model; false for straight to the 3D line sketch");
+    }
+    pass("asked", { device: asked.device.test ? asked.device.which : "no real machine", vr: asked.vr.want, sound: asked.sound.by, rounds: asked.rounds.count, ...(asked.plan ? { plan2d: asked.plan.first } : {}) });
   }
 
   // The line sketch the place was built to (references/sketch.md): the scene
@@ -156,6 +161,9 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
     assert.ok(sk, `${slug} has no line sketch: draw it (sketch.mjs ${slug}), show it to whoever asked for the scene and record their yes (--approve "..."), or record that they said to go straight to the scene (--skip "...")`);
     const st = stage(sk);
     if (st.stage === "skipped") return pass("sketch", { skipped: `straight to the scene, as asked: "${sk.skipped.said ?? ""}" (${sk.skipped.on ?? ""})` });
+    // the plan in 2D, where the brief asked for it first
+    const planFirst = !kit && (await askedOf(dir))?.plan?.first === true;
+    if (planFirst) assert.ok(sk.planApproved, `the brief asked for the plan in 2D first and it has no yes: draw it (sketch.mjs ${slug} --plan), show it, and record the yes (--approve-plan "...")`);
     if (!kit) {
       assert.notEqual(st.stage, "draw", `the line sketch was never approved: draw it (sketch.mjs ${slug}), show it to whoever asked for the scene, and record their yes (sketch.mjs ${slug} --approve "...") before building on it, or record that they said to skip both steps (--skip "...")`);
       assert.notEqual(st.stage, "walk", `round ${sk.approved?.round} of the line sketch was approved but not walked: export it (sketch.mjs ${slug} --live <dir>), let whoever asked for the scene walk it, and record their yes (sketch.mjs ${slug} --approve-walk "..."), or record that they said to skip the walk (--skip-walk "...")`);
@@ -171,7 +179,7 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
     await finish(run);
     const off = agreed ? departures(was, now, since) : differences(was, now);
     assert.equal(off.length, 0, `the scene is not the line sketch ${sk.approved ? "approved" : "drawn"} in round ${was.round}:\n  ${off.join("\n  ")}\nDraw it again (sketch.mjs ${slug}) and show the new round${kit ? "" : "; build on it only after the yes is recorded"}.`);
-    pass("sketch", { round: was.round, approved: sk.approved?.round ?? null, walked: sk.skipped?.what === "walk" ? "skipped" : (sk.walked?.round ?? null), fingerprint: now.place.hash, pieces: now.place.pieces, detailAdded: since?.added.length ?? 0, solids: now.solids.length, triangles: now.place.triangles });
+    pass("sketch", { ...(planFirst ? { plan2d: sk.planApproved.round } : {}), round: was.round, approved: sk.approved?.round ?? null, walked: sk.skipped?.what === "walk" ? "skipped" : (sk.walked?.round ?? null), fingerprint: now.place.hash, pieces: now.place.pieces, detailAdded: since?.added.length ?? 0, solids: now.solids.length, triangles: now.place.triangles });
   }
 
   try {
@@ -219,7 +227,9 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
       // a captured frame owes nothing to the frames before it
       assert.ok(s.sub >= 4, `a captured frame is built from ${s.sub} draws of the scene`);
       assert.deepEqual(s.sceneSize, s.size, "a capture draws the scene at the picture's size");
-      assert.ok(s.shadowMapError <= 0.1, `the baked shadows are ${s.shadowMapError.toFixed(3)} m off the rule they are drawn from`);
+      // (the worst spot names its lamp: one standing inside a blocker sees nothing but the box's inside)
+      const mw = s.shadowMapWorst;
+      assert.ok(s.shadowMapError <= 0.1, `the baked shadows are ${s.shadowMapError.toFixed(3)} m off the rule they are drawn from${mw ? `, worst for ${mw.lamp === "sun" ? "the sun" : `lamp ${mw.lamp} (LAMPS[${mw.lamp}])`} at ${mw.at.join(", ")}: is that lamp inside one of the BLOCKERS?` : ""}`);
       // the lamps and the maps they are baked into
       assert.ok(s.lights >= 1 && s.lights <= 10, `${s.lights} lamps; the light list holds one to ten`);
       const { world } = lay;
@@ -265,7 +275,9 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
       // nothing at body height may be walked through
       const solid = await act(run.page, { walkThroughs: true });
       assert.ok(solid.tested > 2000, `the solid check looked at only ${solid.tested} points`);
-      assert.equal(solid.points, 0, `a walker can pass through something near ${JSON.stringify(solid.where.slice(0, 3))}`);
+      // (each cell with the piece found there, so one run names every fault, not the first three)
+      const piece = ([x, z, n, p]) => `${n} points near ${x}, ${z} on ${p.mesh} ${p.size.join(" x ")} m, ${p.low} to ${p.top} m up${p.top < 0.6 ? " (a step: keep its top under 0.3 m, or stand on it with heightAt)" : ""}`;
+      assert.equal(solid.points, 0, `a walker can pass through something: ${solid.where.map(piece).join("; ")}`);
       facts?.(s, assert);
       const poster = await run.page.evaluate(() => window.__SKILLBAY__.still);
       const a0 = Date.now();

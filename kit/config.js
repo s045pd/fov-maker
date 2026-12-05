@@ -28,12 +28,15 @@ export const BRIEF = {
 //           time), the synthesis alone, or a silent page
 //   rounds: { count: 10, said }: how many lookdev rounds to go before it is shown (about ten
 //           is the suggestion); lookdev.mjs stops at the count until they say to go on
+//   plan:   { first: true | false, said }: true draws the plan in 2D first (scene.js PLAN) for a
+//           yes before any model is built (sketch.mjs --plan); false goes straight to 3D lines
 // check-scene.mjs fails a scene while any answer is missing. The kit's sample answers for itself.
 export const ASKED = {
   device: { test: false, said: "the kit's sample: each scene made from it is timed for itself" },
   vr: { want: true, said: "the kit's sample: it carries the headset for every scene that wants one" },
   sound: { by: "code", said: "the kit's sample: the weather's synthesis" },
   rounds: { count: 10, said: "the kit's sample: about ten rounds of lookdev" },
+  plan: { first: false, said: "the kit's sample: drawn in 3D lines at once" },
 };
 
 // The camera body: the device the visitor wears. This is the series'

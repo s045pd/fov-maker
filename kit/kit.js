@@ -636,3 +636,12 @@ export function solidLocal(x, z, ry, x0, x1, z0, z1) {
   const c = Math.cos(ry), s = Math.sin(ry);
   return { cx: x + lx * c + lz * s, cz: z - lx * s + lz * c, hx: (x1 - x0) / 2, hz: (z1 - z0) / 2, ry };
 }
+/** What stops a walker round something round, radius R (a tank, a tower, a
+ *  dome's ring): four bars reaching R out each way, 0.84 R wide, every 45
+ *  degrees, which leave no gap out to R and reach at most 8% past it. */
+export const roundSolid = (cx, cz, R, ry = 0) => [0, 1, 2, 3].map((k) => solid(cx, cz, R, R * 0.42, ry + (k * Math.PI) / 4));
+/** A solid along a straight run on the ground from a to b ([x, z]): a pipe, a wall, a kerb; hw either side and past each end. */
+export function runSolid(a, b, hw) {
+  const len = Math.hypot(b[0] - a[0], b[1] - a[1]);
+  return solidLocal((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.atan2(b[0] - a[0], b[1] - a[1]), -hw, hw, -len / 2 - hw, len / 2 + hw);
+}

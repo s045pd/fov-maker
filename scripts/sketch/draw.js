@@ -480,6 +480,61 @@ const lampLines = LAMPS.map((l) => {
     }
   return own;
 });
+// ------------------------------------------------------------------ the plan in 2D, before any model
+// Where the brief asked for it (config.js ASKED.plan.first), the place is
+// agreed first as a plan alone, before a model is built: scene.js PLAN lists
+// every thing in it as a footprint and a height, and that is drawn with the
+// lamps, the walk and the six frames (planSheet, sketch.mjs --plan). Once the
+// models are built, each 3D round draws the agreed footprints dashed under
+// them on its plan. A thing is { name, h, and one of: box: [x0, z0, x1, z1],
+// rect: [x, z, w, d, ry], round: [x, z, r], pts: [[x, z], ...] }.
+let PLAN = [];
+try {
+  PLAN = (await import(new URL("scene.js", location.href).href)).PLAN ?? [];
+} catch {
+  PLAN = [];
+}
+function footprint(p) {
+  if (p.round) return circle(p.round[0], p.round[1], p.round[2], 48);
+  if (p.pts) return [...p.pts, p.pts[0]];
+  if (p.rect) {
+    const [x, z, w, d, ry = 0] = p.rect, c = Math.cos(ry), sn = Math.sin(ry);
+    const q = [[-w / 2, -d / 2], [w / 2, -d / 2], [w / 2, d / 2], [-w / 2, d / 2]].map(([a, b]) => [x + a * c + b * sn, z - a * sn + b * c]);
+    return [...q, q[0]];
+  }
+  const [x0, z0, x1, z1] = p.box;
+  return [[x0, z0], [x1, z0], [x1, z1], [x0, z1], [x0, z0]];
+}
+const middleOf = (run) => {
+  const q = run.slice(0, -1);
+  return [q.reduce((a, p) => a + p[0], 0) / q.length, q.reduce((a, p) => a + p[1], 0) / q.length];
+};
+// how big a thing is, in words: "24 x 12 m" or "16 m across"
+const sizeOf = (p) => {
+  const m = (v) => `${Math.round(v * 10) / 10}`;
+  if (p.round) return `${m(p.round[2] * 2)} m across`;
+  if (p.rect) return `${m(p.rect[2])} x ${m(p.rect[3])} m`;
+  if (p.box) return `${m(p.box[2] - p.box[0])} x ${m(p.box[3] - p.box[1])} m`;
+  const xs = p.pts.map((q) => q[0]), zs = p.pts.map((q) => q[1]);
+  return `${m(Math.max(...xs) - Math.min(...xs))} x ${m(Math.max(...zs) - Math.min(...zs))} m`;
+};
+const planRuns = PLAN.map((p) => dense(footprint(p), 1));
+// in the 2D plan the things themselves; in a 3D round, dashed, what was agreed
+if (PLAN.length) {
+  lines(planRuns, { color: COLORS.ink, alpha: 0.95, kind: "plan2d", lift: 0.08 });
+  lines(planRuns, { color: COLORS.shot, alpha: 0.6, dash: [1.2, 0.9], kind: "planDash", lift: 0.08 });
+}
+let planOnly = false;
+const r2 = (v) => Math.round(v * 100) / 100;
+/** The plan as it stands: its things, lamps, walk and frames, and a number for all of it. */
+function planRecord() {
+  const things = PLAN.map((p) => ({ name: p.name, h: r2(p.h ?? 0), at: footprint(p).slice(0, -1).map(([x, z]) => [r2(x), r2(z)]) }));
+  const rest = { lamps: lampRecord(), path: PATH.map((q) => q.map(r2)), shots: SHOTS.map((q) => ({ pos: q.pos.map(r2), look: q.look.map(r2) })) };
+  let h = FNV;
+  for (const ch of JSON.stringify({ things, ...rest })) h = mix(h, ch.charCodeAt(0));
+  return { hash: hex(h), things: things.length, lamps: LAMPS.length, walk: Math.round(PATH.length > 1 ? walkPlan(10).total : 0) };
+}
+
 /** The lux a lamp puts on the ground at (x, z), worked out as the kit's shaders light it (lights.js, shadows.js):
  *  candela, its cone and soft edge, what its fitting throws, and the angle the light lands at. No shadows. */
 function luxAt(l, aim, x, z) {
@@ -718,6 +773,7 @@ function planBounds() {
   for (const [x, z] of PATH) add(x, z);
   for (const sh of SHOTS) add(sh.pos[0], sh.pos[2]);
   for (const l of LAMPS) add(l.pos[0], l.pos[2]);
+  for (const run of planRuns) for (const [x, z] of run) add(x, z);
   const pad = 4;
   return { x0: Math.min(...xs) - pad, x1: Math.max(...xs) + pad, z0: Math.min(...zs) - pad, z1: Math.max(...zs) + pad };
 }
@@ -834,7 +890,7 @@ function draw(view) {
 function paint(cam, plan, T, W, H, k, view, finish) {
   const live = finish !== FINISH;
   for (const l of lineSets) {
-    l.visible = l.userData.kind === "both" || l.userData.kind === (plan ? "plan" : "shot");
+    l.visible = l.userData.kind === "both" || l.userData.kind === (plan ? "plan" : "shot") || (plan && l.userData.kind === (planOnly ? "plan2d" : "planDash"));
     const u = l.material.uniforms;
     u.uFar.value = plan ? 0 : 1;
     u.uTest.value = live ? 1 : 0;
@@ -959,6 +1015,11 @@ body > :not(#sheet):not(#single):not(#sk-live) { display: none !important; }
 #sheet figcaption { margin-top: 8px; font-size: 16px; }
 #sheet .bar { display: inline-block; height: 6px; border: 2px solid var(--ink); border-top: 0; vertical-align: middle; }
 #sheet aside h2 { margin: 0 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.12em; }
+#sheet .plan2d { grid-template-columns: 1560px 1fr; }
+#sheet .things { border-collapse: collapse; width: 100%; font-size: 15px; margin-bottom: 18px; }
+#sheet .things th, #sheet .things td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid #d8d2c4; }
+#sheet .things td:nth-child(n+2), #sheet .things th:nth-child(n+2) { white-space: nowrap; }
+#sheet .frames { margin: 0; padding-left: 18px; font-size: 15px; }
 #sheet aside h2:not(:first-child) { margin-top: 22px; }
 #sheet aside p, #sheet aside ul { margin: 0; font-size: 17px; }
 #sheet aside ul { padding-left: 0; list-style: none; }
@@ -1076,6 +1137,60 @@ function sheet(o = {}) {
 </section>
 <footer>The scene as it will be built, in lines. Light, materials, weather and sound come after the yes, on these exact models; any change to a part, a frame, the walk or a lamp is drawn and shown again as a new round.</footer>`;
   return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ planW, planH, shotW, shotH }));
+}
+
+/**
+ * The plan in 2D on its own sheet, before any model: every thing in scene.js
+ * PLAN as its footprint with its name and height, the lamps and where their
+ * light lands, the walk and where the six frames stand, and a list of it all.
+ * Models already built are not drawn. o: { round, approved ({ round, on }),
+ * date, planW }.
+ */
+function planSheet(o = {}) {
+  const { planW = 1560, date = "" } = o;
+  planOnly = true;
+  place.visible = false;
+  const d = describe();
+  const sees = words.sees;
+  words = {
+    labels: PLAN.map((p) => {
+      const [x, z] = middleOf(footprint(p));
+      return { name: `${p.name} · ${Math.round((p.h ?? 0) * 10) / 10} m`, at: [x, 0, z] };
+    }),
+    sees,
+  };
+  const b = planBounds(), planH = Math.round(Math.min(1500, Math.max(700, (planW * (b.z1 - b.z0)) / (b.x1 - b.x0))));
+  const plan = draw({ kind: "plan", w: planW, h: planH, ss: 2 });
+  const tenM = plan.metresPerPx ? 10 / plan.metresPerPx : 0;
+  const status = o.approved ? `Approved in round ${esc(o.approved.round)}${o.approved.on ? `, ${esc(o.approved.on)}` : ""}` : "Waiting for a yes";
+  const rows = PLAN.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(sizeOf(p))}</td><td>${Math.round((p.h ?? 0) * 10) / 10} m</td></tr>`).join("");
+  const frames = d.shots.map((x) => `<li><b>${x.n} · ${esc(x.name)}</b> ${esc(x.sees)}</li>`).join("");
+  document.getElementById("sheet").innerHTML = `
+<header>
+  <div><p class="sk-kicker">${esc(d.kicker)}</p><h1>${esc(d.title)}</h1><p class="sk-lede">${esc(d.lede)}</p></div>
+  <div class="meta"><b>Plan in 2D · round ${esc(o.round ?? 1)}</b>${date ? ` · ${esc(date)}` : ""}<br>${status}<br><span>${esc(d.weather)}</span></div>
+</header>
+<section class="top plan2d">
+  <figure class="plan-fig">${figure("plan", plan, "plan")}<figcaption>Plan from above · grid 5 m · <i class="bar" style="width:${((tenM * 100) / planW).toFixed(2)}%"></i> 10 m</figcaption></figure>
+  <aside>
+    <h2>What this is</h2>
+    <p>The place as a plan, before any model is built: where each thing stands, how much ground it covers and how tall it is, where every lamp hangs and where its light lands, the walk, and where each of the six frames stands and looks. Once it is agreed, the things are built in 3D on these footprints and drawn again in lines, through the camera's own lens, for a second look.</p>
+    <h2>Key</h2>
+    <ul class="key">
+      <li><i class="k ink"></i>a thing in the place: its footprint, its name and its height</li>
+      <li><i class="k lamp"></i>a lamp: where it hangs, and the outlines of 10 and 2 lux it puts on the ground</li>
+      <li><i class="k walk"></i>the walk, from <em>start</em> to the arrow (${d.walk.metres} m, about ${d.walk.seconds} s)</li>
+      <li><i class="k shot"></i>a frame: where it stands and what it takes in</li>
+      <li><i class="k grid"></i>the ground, every 5 m</li>
+    </ul>
+    <h2>The things (${PLAN.length})</h2>
+    <table class="things"><tr><th>Thing</th><th>Footprint</th><th>Height</th></tr>${rows}</table>
+    <h2>The six frames</h2>
+    <ul class="frames">${frames}</ul>
+  </aside>
+</section>
+<footer>A plan only: nothing is modelled yet. After the yes the things are built in 3D on these footprints and heights; a change to a footprint, a height, a lamp, the walk or a frame is drawn and shown again as a new round of the plan.</footer>`;
+  return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ planW, planH }));
 }
 
 // ------------------------------------------------------------------ walking it, live
@@ -1302,8 +1417,42 @@ function live(o = {}) {
   return stats;
 }
 
+// ------------------------------------------------------------------ the layout, checked as it is drawn
+// What check-scene.mjs would refuse later, found while the place is still
+// lines and cheap to move: the walk's distance from every solid (0.8 m), each
+// frame's camera standing where a body may stand, and anything at body height
+// a walker could pass through (player.js walkThroughs). Run before the
+// drawing dresses the place in its own materials, which the test skips.
+function layout() {
+  const solids = L.place.solids ?? [];
+  const cam = new THREE.PerspectiveCamera(BODY.fov, 16 / 9, 0.06, 1500);
+  const player = L.createPlayer({ camera: cam, canvas: document.createElement("canvas"), colliders: solids, path: PATH, shots: SHOTS, gusts: 0, push: null, heightAt });
+  const r = (x) => Math.round(x * 100) / 100;
+  const out = { solids: solids.length, pathClearance: PATH.length > 1 ? r(player.pathClearance()) : null, shots: [], walkThroughs: null, problems: [] };
+  SHOTS.forEach((s, i) => {
+    const ok = player.clear(s.pos[0], s.pos[2]);
+    out.shots.push({ shot: i + 1, at: [s.pos[0], s.pos[2]], stands: ok, gap: r(player.clearance(s.pos[0], s.pos[2])) });
+    if (!ok) out.problems.push(`frame ${i + 1} (${s.name ?? "unnamed"}) stands where a body cannot, at ${s.pos[0]}, ${s.pos[2]}`);
+  });
+  if (out.pathClearance !== null && out.pathClearance < 0.8) out.problems.push(`the walk passes ${out.pathClearance} m from a solid; keep 0.8`);
+  if (L.walkThroughs) {
+    const t0 = performance.now();
+    const w = L.walkThroughs({ scene: place, clear: (x, z) => player.clear(x, z), groundAt: heightAt ? player.groundAt : null });
+    out.walkThroughs = { points: w.points, tested: w.tested, where: w.where, ms: Math.round(performance.now() - t0) };
+    for (const [x, z, n, p] of w.where) out.problems.push(`a walker can pass through ${p.mesh} ${p.size.join(" x ")} m (${p.low} to ${p.top} m up) near ${x}, ${z}: ${n} points${p.top < 0.6 ? "; a step: keep its top under 0.3 m, or stand on it with heightAt" : ""}`);
+  }
+  return out;
+}
+
 window.__SKETCH__ = {
   record,
+  layout,
+  planRecord,
+  /** The plan in 2D on its own sheet (planSheet): words: { sees }, the six sentences from the sketch file. */
+  planSheet(o = {}) {
+    words = { labels: [], sees: o.sees ?? [] };
+    return planSheet(o);
+  },
   /** The words on the drawing (labels: [{ name, at: [x, y, z] }], sees: six sentences), and the pieces that
    *  are not in `known` (a drawn round's list): red, or blue for detail when `detailOk` (known is the approved round). */
   setup({ labels = [], sees = [], known = null, detailOk = false, lamps = null } = {}) {

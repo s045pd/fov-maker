@@ -4,6 +4,15 @@
 // Start a new scene from the kit.
 //
 //   node <skill>/scripts/new-scene.mjs <slug> [--with animals,floors,slopes,people]
+//   node <skill>/scripts/new-scene.mjs --questions      the brief's five questions as JSON
+//
+// The five questions are asked before anything is built, and the work stops
+// until every one is answered: with the agent's own multiple-choice tool
+// where it has one (Claude Code's AskUserQuestion takes four questions a
+// call: ask twice), else in one message, then end the turn and wait.
+// --questions prints them in that tool's shape ({ questions: [{ question,
+// header, multiSelect, options: [{ label, description }] }] }), in calls of
+// four at most.
 //
 // Copies kit/ to <app>/public/demos/<slug>/ and writes the scene's check
 // script, scripts/showcase/check-<slug>.mjs, and its line sketch's file,
@@ -11,8 +20,8 @@
 // rounds: references/sketch.md). Nothing is overwritten. The copy
 // still holds the kit's test rig: the place is whatever config.js and
 // scene.js are rewritten into, and check-scene.mjs refuses a scene whose
-// config.js still says `sample: true`. The copy's ASKED is emptied: the four
-// questions of the brief (a real machine, a headset, the sound, how many rounds) are asked
+// config.js still says `sample: true`. The copy's ASKED is emptied: the five
+// questions of the brief (a real machine, a headset, the sound, how many rounds, the plan in 2D first) are asked
 // before anything else, and the check fails until they are answered.
 // --with names the modules the place needs beyond the kit (modules/:
 // animals, floors, slopes, people), each copied in beside it; references/modules.md says how to
@@ -24,6 +33,20 @@ import { APP, KIT, REPO, SKILL, args } from "./lib.mjs";
 const { flags, rest } = args();
 // the skill folder as the commands printed below are typed from here
 const here = path.relative(process.cwd(), SKILL) || ".";
+// the brief's five questions, each with its choices (the first is the suggestion)
+const QUESTIONS = [
+  { key: "device", header: "Real machine", question: "Should the scene be timed on a real machine, and which one?", options: [["Yes, my own laptop", "Timed by hand on that machine before it is called done (say which machine)"], ["No real machine", "Nobody times it on real hardware; the report says so"]] },
+  { key: "vr", header: "VR", question: "Does it need a headset and an Xbox pad (VR)?", options: [["Yes, VR and a pad", "A headset button, the pad walks and turns, and the headset check runs"], ["No VR", "No headset button and no headset check"]] },
+  { key: "sound", header: "Sound", question: "How should it sound?", options: [["Recorded (ElevenLabs)", "Real recordings made with ElevenLabs: put ELEVENLABS_API_KEY in place now, not later"], ["Made in code", "The kit's synthesis alone, no recordings"], ["Silent", "No sound and no sound button"]] },
+  { key: "rounds", header: "Lookdev", question: "How many rounds of lookdev before it is shown to you?", options: [["About 10", "lookdev.mjs stops at ten until you say to go on"], ["5", "Fewer rounds, rougher result"], ["15", "More rounds, more cost"]] },
+  { key: "plan", header: "2D plan", question: "Agree the place as a 2D plan first, before any model is built, or go straight to the 3D line sketch?", options: [["2D plan first", "Footprints, heights, lamps, the walk and the six frames, for your yes before anything is modelled"], ["Straight to 3D lines", "The models are built at once and drawn in lines through the camera's lens"]] },
+];
+if (flags.questions) {
+  const calls = [];
+  for (let i = 0; i < QUESTIONS.length; i += 4) calls.push({ questions: QUESTIONS.slice(i, i + 4).map((q) => ({ question: q.question, header: q.header, multiSelect: false, options: q.options.map(([label, description]) => ({ label, description })) })) });
+  console.log(JSON.stringify(calls, null, 2));
+  process.exit(0);
+}
 const MODULES = path.join(SKILL, "modules");
 const withs = typeof flags.with === "string" ? flags.with.split(",").map((m) => m.trim()).filter(Boolean) : [];
 for (const m of withs)
@@ -47,7 +70,7 @@ cpSync(KIT, demo, { recursive: true });
 for (const m of withs) cpSync(path.join(MODULES, `${m}.js`), path.join(demo, `${m}.js`));
 // the kit's sample answered for itself; the new scene's answers are asked for
 const config = path.join(demo, "config.js");
-const unasked = readFileSync(config, "utf8").replace(/export const ASKED = \{[\s\S]*?\n\};/, "export const ASKED = {\n  device: null, // ask: test it on a real machine? which?\n  vr: null, // ask: a headset and an Xbox pad, or not?\n  sound: null, // ask: recorded with ElevenLabs (then the key, now), made in code, or silent?\n  rounds: null, // ask: how many rounds of lookdev? (about ten is the suggestion)\n};");
+const unasked = readFileSync(config, "utf8").replace(/export const ASKED = \{[\s\S]*?\n\};/, "export const ASKED = {\n  device: null, // ask: test it on a real machine? which?\n  vr: null, // ask: a headset and an Xbox pad, or not?\n  sound: null, // ask: recorded with ElevenLabs (then the key, now), made in code, or silent?\n  rounds: null, // ask: how many rounds of lookdev? (about ten is the suggestion)\n  plan: null, // ask: the plan in 2D first, for a yes before any model is built, or straight to the 3D line sketch?\n};");
 if (!/device: null/.test(unasked)) throw new Error("kit/config.js has no ASKED block to empty");
 writeFileSync(config, unasked);
 const shared = path.relative(path.dirname(check), path.join(SKILL, "scripts", "check-scene.mjs")).split(path.sep).join("/");
@@ -80,12 +103,17 @@ if (!existsSync(sketch)) {
   writeFileSync(sketch, JSON.stringify(words, null, 2) + "\n");
 }
 const key = process.env.ELEVENLABS_API_KEY ? "ELEVENLABS_API_KEY is set here" : "ELEVENLABS_API_KEY is NOT set here: if they want recorded sound, ask for the key now";
-console.log(`Ask first, before anything is built, and write each answer and their words in config.js ASKED:
+console.log(`STOP. Ask these five first and wait for every answer before writing anything else: with your own
+multiple-choice tool if you have one (new-scene.mjs --questions prints them in AskUserQuestion's shape), else in one
+message, then end the turn. Do not start on the suggested answers while you wait. Write each answer and their words
+in config.js ASKED:
   - test it on a real machine? which one? (no: nobody times it, and the report says so)
   - a headset and an Xbox pad, or not? (no: no VR button and no check-vr)
   - the sound: recorded with ElevenLabs, made in code, or none at all?
     With ElevenLabs, have them put the key in place now, not when the sound is made (${key}).
   - how many rounds of lookdev before it is shown? Suggest about ten; lookdev.mjs stops at that count.
+  - the plan in 2D first, for their yes before any model is built, or straight to the 3D line sketch?
+    (plan: { first: true, said }: the 3D drawing waits for the plan's yes)
 
 ${path.relative(REPO, demo)}: ${readdirSync(demo).length} files from the kit${withs.length ? ` and ${withs.join(", ")} (modules/; how to place them: references/modules.md)` : ""}
 ${path.relative(REPO, check)}: the scene's check
@@ -93,8 +121,11 @@ ${path.relative(REPO, sketch)}: the words on the scene's line sketch, and its ro
 
 Next:
   1. config.js: ASKED (above), the brief, the weather and the extents of the place. Delete "sample: true".
-  2. scene.js: every thing in the place at its real size and shape, as seen from a few steps away, what stops a walker,
-     where the lamps hang, the walk and the six frames. No light, material, weather or close detail yet.
+  2. If they want the plan in 2D first: scene.js PLAN (every thing as a footprint and a height), LAMPS, PATH and the six
+     SHOTS, with no model yet. Draw it: node ${here}/scripts/sketch.mjs ${slug} --plan
+     Show it; change it on their notes and draw again. Their yes: node ${here}/scripts/sketch.mjs ${slug} --approve-plan "their words"
+     Then scene.js: every thing in the place at its real size and shape, on its footprint, as seen from a few steps away,
+     what stops a walker, where the lamps hang, the walk and the six frames. No light, material, weather or close detail yet.
   3. ${path.relative(REPO, sketch)}: labels at points of the place and a sentence of what each frame sees. Then draw it:
      node ${here}/scripts/sketch.mjs ${slug} --walk
      Show the sheet and the walk to whoever asked for the scene; change the models on their notes and draw again.

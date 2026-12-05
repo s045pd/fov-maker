@@ -284,13 +284,16 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
         if (heightAt) pitch += Math.atan((floorAt(x2, z2) - floorAt(x, z)) / Math.max(0.3, Math.hypot(x2 - x, z2 - z))) * 0.55;
         speed = BODY.walk;
       }
-      // step cycle: a chest cam bounces twice per stride and sways once
-      const freq = speed > 2.4 ? 2.6 : 1.85;
+      // step cycle: a chest cam bounces twice per stride and sways once.
+      // BODY.gait is the walker's: steps a second (cadence, runCadence), the
+      // bounce and the sway in metres; a person in boots on Earth by default
+      const G = BODY.gait ?? {};
+      const freq = speed > 2.4 ? G.runCadence ?? 2.6 : G.cadence ?? 1.85;
       phase += dt * freq * Math.PI * 2 * Math.min(1, speed / 1.2);
       // calm (reduced motion): no step bounce, sway or buffeting
       const amp = calm ? 0 : Math.min(1, speed / BODY.walk) * (speed > 2.4 ? 1.7 : 1);
-      const bob = Math.cos(phase) * 0.018 * amp;
-      const sway = Math.sin(phase * 0.5) * 0.014 * amp;
+      const bob = Math.cos(phase) * (G.bob ?? 0.018) * amp;
+      const sway = Math.sin(phase * 0.5) * (G.sway ?? 0.014) * amp;
       // body weight: the torso turns after the input, not with it
       const k = 1 - Math.exp(-dt / BODY.lag);
       yawS += (yaw - yawS) * k;
@@ -329,14 +332,17 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
  * @param low     anything lower is stepped over (metres)
  * @param high    anything higher is walked under
  * @param grain   spacing of the points on a surface
- * @returns {{ points: number, tested: number, where: Array<[number, number, number]> }}
- *   points a body could stand on, points tested, and the worst 2 m cells as [x, z, points]
+ * @returns {{ points: number, tested: number, where: Array<[number, number, number, object]> }}
+ *   points a body could stand on, points tested, and the worst 2 m cells as
+ *   [x, z, points, piece]: piece is the first thing found walked through there,
+ *   { mesh, size: [x, y, z], low, top } in metres (the box round that one
+ *   piece: a 0.35 m step a body is meant to climb reads as size y 0.35)
  */
 export function walkThroughs({ scene, clear, low = 0.3, high = 1.75, grain = 0.25, groundAt = null }) {
   const a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3();
   const world = new THREE.Matrix4(), box = new THREE.Box3();
   const seen = new Map(), cells = new Map();
-  let points = 0, tested = 0;
+  let points = 0, tested = 0, curO = null, curI = 0, curK = 0;
   const probe = (x, y, z) => {
     // (heights above the ground where it stands: a scene's uneven ground, or 0)
     if (groundAt) y -= groundAt(x, z);
@@ -349,7 +355,20 @@ export function walkThroughs({ scene, clear, low = 0.3, high = 1.75, grain = 0.2
     if (!free) return;
     points++;
     const cell = `${Math.round(x / 2) * 2},${Math.round(z / 2) * 2}`;
-    cells.set(cell, (cells.get(cell) ?? 0) + 1);
+    const had = cells.get(cell);
+    if (had) had.n++;
+    else cells.set(cell, { n: 1, at: { o: curO, i: curI, k: curK } });
+  };
+  // the piece a triangle belongs to: its group in a merged part (kit.js Parts), else the whole mesh
+  const pieceOf = ({ o, i, k }) => {
+    const g = o.geometry, pos = g.attributes.position, index = g.index, m = new THREE.Matrix4();
+    if (o.isInstancedMesh) (o.getMatrixAt(k, m), m.premultiply(o.matrixWorld));
+    else m.copy(o.matrixWorld);
+    const grp = g.groups.find((q) => i >= q.start && i < q.start + q.count) ?? { start: 0, count: index ? index.count : pos.count };
+    const bb = new THREE.Box3(), v = new THREE.Vector3();
+    for (let j = grp.start; j < grp.start + grp.count; j++) bb.expandByPoint(v.fromBufferAttribute(pos, index ? index.getX(j) : j).applyMatrix4(m));
+    const r = (x) => Math.round(x * 100) / 100;
+    return { mesh: o.name || o.parent?.name || o.material.name || o.type, size: bb.getSize(v).toArray().map(r), low: r(bb.min.y), top: r(bb.max.y) };
   };
   scene.updateMatrixWorld();
   scene.traverse((o) => {
@@ -377,6 +396,7 @@ export function walkThroughs({ scene, clear, low = 0.3, high = 1.75, grain = 0.2
           hi = Math.max(ga, gb, gc) + 0.1;
         }
         if (Math.max(a.y, b.y, c.y) - lo < low || Math.min(a.y, b.y, c.y) - hi > high) continue;
+        (curO = o), (curI = i), (curK = k);
         const edge = Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a));
         const div = Math.min(40, Math.max(1, Math.ceil(edge / grain)));
         for (let u = 0; u <= div; u++)
@@ -387,6 +407,6 @@ export function walkThroughs({ scene, clear, low = 0.3, high = 1.75, grain = 0.2
       }
     }
   });
-  const where = [...cells].map(([cell, count]) => [...cell.split(",").map(Number), count]).sort((p, q) => q[2] - p[2]).slice(0, 12);
+  const where = [...cells].sort((p, q) => q[1].n - p[1].n).slice(0, 12).map(([cell, { n, at }]) => [...cell.split(",").map(Number), n, pieceOf(at)]);
   return { points, tested, where };
 }
