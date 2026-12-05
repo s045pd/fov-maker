@@ -747,7 +747,8 @@ function glReport() {
 }
 // The baked ceiling map against the same rule worked out in plain maths, at
 // a spread of spots on open ground: the worst difference in metres.
-let mapError = null;
+// (mapWorst: which lamp it was and where, for the check's message)
+let mapError = null, mapWorst = null;
 function shadowMapError(w) {
   if (mapError !== null) return mapError;
   const boxes = BLOCKERS.filter((b) => b.h > 0);
@@ -783,6 +784,7 @@ function shadowMapError(w) {
     return Math.max(0, got - hi, lo - got);
   };
   let worst = 0, read = 0;
+  const note = (e, lamp, x, z) => e > worst && ((worst = e), (mapWorst = { lamp, at: [x, z].map((v) => Math.round(v * 10) / 10) }));
   for (let k = 0; k < 400 && read < 60; k++) {
     // a fixed scatter over the map, half a cell off the grid lines
     const ix = Math.floor(((k * 0.6180339887) % 1) * nx), iz = Math.floor(((k * 0.7548776662) % 1) * nz);
@@ -791,9 +793,9 @@ function shadowMapError(w) {
     if (boxes.some((b) => x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1)) continue;
     const i = read++ % w.list.length;
     // (and the sun's, in the last channel, at every fourth point)
-    if (SUN && k % 4 === 3) worst = Math.max(worst, off(SM.lights - 1, ix, iz, sunLamp, false));
+    if (SUN && k % 4 === 3) note(off(SM.lights - 1, ix, iz, sunLamp, false), "sun", x, z);
     if (w.list[i].move) continue;
-    worst = Math.max(worst, off(i, ix, iz, w.list[i].pos));
+    note(off(i, ix, iz, w.list[i].pos), i, x, z);
   }
   // and well inside each roof's outline, from every lamp, clear of the rest
   for (const r of ROOFS)
@@ -802,7 +804,7 @@ function shadowMapError(w) {
       const x = SM.x0 + (ix + 0.5) * SM.cell, z = SM.z0 + (iz + 0.5) * SM.cell;
       if (boxes.some((b) => b !== r && x > b.x0 - 1 && x < b.x1 + 1 && z > b.z0 - 1 && z < b.z1 + 1)) continue;
       w.list.forEach((l, i) => {
-        if (!l.move) worst = Math.max(worst, off(i, ix, iz, l.pos));
+        if (!l.move) note(off(i, ix, iz, l.pos), i, x, z);
       });
     }
   return (mapError = worst);
@@ -872,6 +874,7 @@ function render(t, dt, draws) {
     const l = world.list[i];
     uniforms.uMvPos.value[k].copy(l.pos);
     uniforms.uMvDir.value[k].subVectors(l.aim, l.pos).normalize();
+    uniforms.uMvI.value[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.cd * (l.gain ?? 1));
   });
   if (world.headlamp) {
     lastT = T;
@@ -981,7 +984,7 @@ function render(t, dt, draws) {
 build()
   .then((w) => {
     if (w.lines) {
-      window.__SKILLBAY__.lines = { scene, place: w.place, LAMPS, BLOCKERS, PATH, SHOTS, PLACE, BRIEF, BODY, WEATHER, WORLD, DAY, createPlayer };
+      window.__SKILLBAY__.lines = { scene, place: w.place, LAMPS, BLOCKERS, PATH, SHOTS, PLACE, BRIEF, BODY, WEATHER, WORLD, DAY, createPlayer, walkThroughs };
       loader.hidden = true;
       return stage.markReady();
     }
@@ -1056,6 +1059,7 @@ build()
       // lettering and marks, all shapes: glyphs traced, letters set, outlines and corners cut
       marks: { ...marks },
       shadowMapError: shadowMapError(w),
+      shadowMapWorst: mapWorst,
       // daylight: the overcast's strength, the light the air scatters, and the
       // canopy map's size (null at night)
       daylight: DAY ? { lux: DAY.lux, air: DAY_AIR, canopy: [uniforms.tCanopy.value?.image?.width ?? 0, uniforms.tCanopy.value?.image?.height ?? 0], snow: SNOWY, sun: w.sun ? { ...DAY.sun, dir: SUN.dir, map: w.sun.shadow.mapSize.x, everyFrame: w.sun.shadow.autoUpdate } : null } : null,

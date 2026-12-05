@@ -42,8 +42,9 @@ const rgb = (c) => (c.isColor ? c.clone() : new THREE.Color(c[0], c[1], c[2]));
  *              bracket throws that part over half the yard. Default: half the
  *              height for a head that points straight down (the column runs
  *              the whole way under it), else a tenth of it; never under 0.3.
- *   move       (t) => { pos, aim }: a lamp that moves (headlights sweeping
- *              past, a lantern swinging, a beacon turning), where it is at
+ *   move       (t) => { pos, aim, gain }: a lamp that moves (headlights sweeping
+ *              past, a lantern swinging, a beacon turning, an engine that
+ *              burns for a while: gain 0 is off, 1 full, default 1), where it is at
  *              clock time t, a function of the clock alone so a captured
  *              frame repeats. pos and aim are where it is at t = 0. It has
  *              no baked shadow and is not in the light baked into the air:
@@ -187,7 +188,7 @@ export function buildLights({ scene, list, quality, channels, ambient = {} }) {
     light.target.position.copy(info.aim);
     light.target.updateMatrixWorld();
     light.color.copy(info.color);
-    light.intensity = info.cd;
+    light.intensity = info.cd * (info.gain ?? 1);
     light.angle = info.angle;
     light.penumbra = info.penumbra;
     light.shadow.camera.near = info.mount;
@@ -243,9 +244,11 @@ export function buildLights({ scene, list, quality, channels, ambient = {} }) {
           const at = info.move(t);
           info.pos.set(at.pos[0], at.pos[1], at.pos[2]);
           info.aim.set(at.aim[0], at.aim[1], at.aim[2]);
+          info.gain = Math.max(0, at.gain ?? 1);
           if (lightU && i < lightU.uLPos.value.length) {
             lightU.uLPos.value[i].copy(info.pos);
             lightU.uLDir.value[i].subVectors(info.aim, info.pos).normalize();
+            lightU.uLCol.value[i].set(info.color.r, info.color.g, info.color.b).multiplyScalar(info.cd * info.gain);
           }
           const k = assigned.indexOf(i);
           if (k >= 0) {

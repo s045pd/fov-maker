@@ -114,7 +114,7 @@ Seven places made with this method. Each one plays in the browser: click a pictu
     </td>
     <td width="50%" valign="top">
       <h3>How it was made</h3>
-      <p>The mushroom wood is the worked example below, step by step: the four questions at the brief, the drawing in lines and the walk in lines that were agreed before anything was lit, fourteen lookdev rounds, and the checks.</p>
+      <p>The mushroom wood is the worked example below, step by step: the questions at the brief, the drawing in lines and the walk in lines that were agreed before anything was lit, fourteen lookdev rounds, and the checks.</p>
       <p><a href="#your-first-scene"><b>Your first scene</b></a></p>
     </td>
   </tr>
@@ -129,8 +129,8 @@ Nothing costly is done before the place is agreed, and nothing agreed moves afte
 <table>
   <tr>
     <td width="42%" valign="top">
-      <h3>1. A brief, and four questions</h3>
-      <p>Where, what hour, what weather, what stands there at real sizes, what lights it. Then four questions asked now, not half way: timed on a real machine? a headset? sound recorded with ElevenLabs, made in code, or none? how many rounds of lookdev?</p>
+      <h3>1. A brief, and five questions</h3>
+      <p>Where, what hour, what weather, what stands there at real sizes, what lights it. Then five questions, asked now and answered before anything is built: timed on a real machine? a headset? sound recorded with ElevenLabs, made in code, or none? how many rounds of lookdev? the plan in 2D first, or straight to the 3D line sketch?</p>
       <h3>2. Drawn in lines, walked in lines</h3>
       <p>Every model of the place is built at its true size and drawn in lines through the camera's own lens: a plan, six frames, the walk. Once that is agreed, the same lines become a place to walk in. Two yeses, both before a single lamp is lit.</p>
     </td>
