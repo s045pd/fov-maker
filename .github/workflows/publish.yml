@@ -1,0 +1,65 @@
+# Powered by https://skillbay.dev
+# Publishes the package to npm when a release is published on GitHub.
+#
+# To release: set "version" in package.json, push, then publish a GitHub
+# release whose tag is that version with a v in front (v2.0.1). A pre-release
+# goes out under the dist-tag "next", anything else as "latest".
+#
+# No npm token is kept here: npm trusts this workflow by its name (trusted
+# publishing, https://docs.npmjs.com/trusted-publishers). That is set once on
+# npmjs.com, in the package's settings under Trusted Publisher: GitHub
+# Actions, this repository's owner and name, the workflow filename
+# publish.yml, and "npm publish" among the allowed actions. npm drops a new
+# setting that has not published within two days, so set it when a release is
+# about to go out. It needs npm 11.5.1 and Node 22.14 or later, and a runner
+# hosted by GitHub.
+#
+# A package has settings only once it exists, so its very first version cannot
+# go out this way. Publish that one by hand (npm publish in a clone), or give
+# this repository a secret named NPM_TOKEN that holds a granular npm token
+# allowed to publish, and delete the secret once the package is there.
+name: Publish to npm
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  id-token: write # what npm exchanges for the right to publish
+  contents: read
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: "24"
+          registry-url: "https://registry.npmjs.org"
+          package-manager-cache: false # never a cache in a release build
+      - name: The release's tag is the package's version
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          version="$(node -p "require('./package.json').version")"
+          if [ "$TAG" != "v$version" ]; then
+            echo "::error::the release is tagged $TAG and package.json says $version: the tag must be v$version"
+            exit 1
+          fi
+          echo "node $(node --version), npm $(npm --version)"
+      - name: The skill's own tests
+        run: npm test
+      - name: Name the repository the package comes from
+        # npm checks this against the repository that publishes; the source itself names no account
+        run: npm pkg set repository.type=git "repository.url=git+https://github.com/${GITHUB_REPOSITORY}.git"
+      - name: Publish
+        env:
+          NPM_TOKEN: ${{ secrets.NPM_TOKEN }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          tag=latest
+          if [ "$PRERELEASE" = "true" ]; then tag=next; fi
+          # only for the first version of a new package; afterwards there is no secret and npm trusts the workflow
+          if [ -n "$NPM_TOKEN" ]; then export NODE_AUTH_TOKEN="$NPM_TOKEN"; fi
+          npm publish --access public --tag "$tag"
