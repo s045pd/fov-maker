@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Animals for a place: deer, wild boar, a fox, a cat in the yard, owls on
 // their perches, pigeons or gulls roosting, bats over water, a mouse or a rat
 // in the litter. Each kind is one instanced mesh, posed in its vertex shader

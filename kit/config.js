@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The brief. A new scene starts by rewriting this file and scene.js; the
 // rest of the kit is the camera and the world's machinery, and stays.
 // Everything named here is fictional.

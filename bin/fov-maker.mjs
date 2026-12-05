@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // fov-maker: puts the fov-maker-v2 skill where a coding agent finds it, and
 // sets up a project its scenes run in.
 //
@@ -21,7 +22,7 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const PARTS = ["SKILL.md", "package.json", "kit", "modules", "references", "scripts"];
+const PARTS = ["SKILL.md", "LICENSE", "package.json", "kit", "modules", "references", "scripts"];
 const { version } = JSON.parse(readFileSync(path.join(ROOT, "package.json"), "utf8"));
 
 // What a project's own package.json needs: the skill's scripts run a

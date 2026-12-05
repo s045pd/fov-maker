@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The headset. The purple VR button in the toolbar's first slot (shown only
 // by a browser that can open an immersive session: Safari on Apple Vision
 // Pro, the Quest browser, a desktop browser with a PC headset) and the

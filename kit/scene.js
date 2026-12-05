@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The place. This file and config.js are what a new scene rewrites: where
 // the lamps hang, what blocks their light, what the ground is painted with,
 // the models, what a body can't walk through, the walk the page plays and

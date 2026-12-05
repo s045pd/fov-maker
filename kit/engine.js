@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Pure maths for the kit, with no page or three.js access, so it runs in Node
 // tests: what a body can't walk through, the baked shadows' rule, light in
 // physical units, the walk's path, the lens and the sub-pixel shake.

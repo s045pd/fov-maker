@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The light in the air. The lamps hold still and so do the blockers (a lamp
 // that moves is left out: post.js marches its beam on its own), so
 // how much light reaches each cubic metre of air is fixed for the whole

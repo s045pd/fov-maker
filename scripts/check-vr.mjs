@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The scene in a headset, without a headset: the host site's shared runtime
 // (public/demos/_shared/xr-runtime.js) driving the scene's adapter (vr.js) in
 // headless Chromium, with Meta's WebXR emulator (IWER, a Quest 3 profile) and

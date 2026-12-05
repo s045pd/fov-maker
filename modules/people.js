@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // People for a place: passers-by on walks of their own, and people standing
 // about (waiting, talking to each other, on a phone whose screen lights their
 // face). Each body is an instanced mesh posed in its vertex shader from two

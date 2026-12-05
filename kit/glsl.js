@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Shared GLSL: hashes, value noise and fbm. Every texture in the scene is
 // computed from these in the shaders, so the demo ships no bitmaps.
 import { DAY, WEATHER } from "./config.js";

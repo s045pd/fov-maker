@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // What the skill's scripts ask of the host about its pages.
 //
 // SHOWCASE_HEADER_RULES: [pattern, headers] the static server adds to a

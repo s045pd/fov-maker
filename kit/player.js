@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The visitor is the camera: a small camera strapped to the chest of someone
 // walking the place. Keyboard, mouse, touch and gamepad move the body; the
 // camera rides on it with the step bounce, torso sway and the wind shoving

@@ -7,7 +7,7 @@ How a scene is rendered and checked, the traps that are particular to a page thi
 ## Contents
 
 1. [The cloud draws on the CPU](#1-the-cloud-draws-on-the-cpu)
-2. [The six scripts](#2-the-six-scripts)
+2. [The seven scripts](#2-the-seven-scripts)
 3. [The scene's own check and test](#3-the-scenes-own-check-and-test)
 4. [What a finished scene consists of](#4-what-a-finished-scene-consists-of)
 5. [The ledger](#5-the-ledger)
@@ -29,9 +29,9 @@ What that does to the tools, and what the kit already does about it:
 
 Where the machine carries a Chromium of its own (a cloud image's `/opt/pw-browsers/chromium`), export `PLAYWRIGHT_CHROMIUM_EXECUTABLE` to it before any host script that opens a browser: a host app that pins another Playwright build otherwise fails with "Executable doesn't exist". The scripts of this skill fall back to that path by themselves.
 
-## 2. The six scripts
+## 2. The seven scripts
 
-All six run from the repository root with the app's own Playwright and `sharp`.
+All seven run from the repository root with the app's own Playwright and `sharp`; the two that deal in sound also need ffmpeg.
 
 **`scripts/new-scene.mjs <slug> [--with animals,floors,slopes,people]`** prints the four questions of the brief (a real machine, a headset, the sound, how many lookdev rounds; whether `ELEVENLABS_API_KEY` is set where it runs, never its value), copies `kit/` to `<app>/public/demos/<slug>/` with its `config.js` `ASKED` emptied for the answers, and writes `<app>/scripts/showcase/check-<slug>.mjs` and the file of the scene's line sketch, `<app>/scripts/showcase/sketch-<slug>.json` (the labels and the six sentences on the drawing; its rounds and the yes come later). `--with` copies the modules a place needs beside the kit (`modules/`, [modules.md](modules.md)). It refuses a folder that exists.
 
@@ -61,6 +61,8 @@ It proves the logic and the picture. It cannot prove the frame rate ([fast.md](f
 **`scripts/check-vr.mjs <slug | kit> [asset root] [output dir] [--only quest,visionpro]`** walks the scene in an emulated headset with an Xbox pad (a scene whose brief asked for no headset is skipped, with a line that says so): entry, both eyes, nothing but draws between them, walking into a solid, the levels, leaving, on Chromium's path and on Safari on Vision Pro's ([vr.md](vr.md#7-checking-it-without-a-headset)). It installs the emulator into a scratch folder the first time and writes `vr-check.json` and `vr-eyes.webp` beside `self-check.json`. Two and a half minutes; like `check-scene.mjs` it runs on the readable assets while working and on the hardened build before release.
 
 **`scripts/record-sound.mjs <slug | kit> [--out <dir>] [--seconds 16] [--speed <m/s>] [--no-pack] [--root <asset root>]`** is the only check that hears anything (a page asked to be silent is skipped, with a line that says so). It reads the walker's pace from the scene's `player.js` (and refuses when that no longer reads as it expects), drives the scene's own `sound.js` in an offline audio context sixty times a second, and records three things: standing still, the boots alone, and the walk as it is heard. It prints boots a second against bounces of the camera a second, where in the bounce a boot lands, how many boots were recordings, and three levels as the ear weighs them (A-weighted, the loudest tenth of a second): a boot, the weather between gusts, the weather in a gust. It exits 1 when the count is off by more than a boot and a half or a boot lands away from the low point; how loud is only noted, because loudness is for a listener to judge, not for a script. It writes `walk.wav`, `boots.wav`, `still.wav` and `sound.json`; `--no-pack` records the synthesis where a scene has recorded steps. It was shown to fail on a copy of the scene with the old count put back (59 boots in 29.6 bounces).
+
+**`scripts/make-sounds.mjs <slug> [--init] [--generate] [--hear] [--only <ids>] [--listen <dir>] [--costs]`** makes the recorded sounds of a scene whose brief asked for ElevenLabs ([sound.md](sound.md#4-the-script-and-its-checks)). `--init` writes the scene's list of sounds, `<app>/scripts/showcase/sounds-<slug>.mjs`. With `--generate` it asks the API for every take that is not yet in `<app>/.cache/fov-sounds/<slug>/` (it needs `ELEVENLABS_API_KEY`, and prints what each take cost, never the key); without it, it only measures, cuts and packs what is cached, which costs nothing. It drops a take for a fault it can measure, exits 1 while a sound is short of passing takes, and writes the pack to `<app>/public/demos/_shared/<pack>/`.
 
 ## 3. The scene's own check and test
 

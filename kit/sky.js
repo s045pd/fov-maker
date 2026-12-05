@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The night sky: low cloud drifting on the wind, lit from below by the glow
 // of whatever town lies behind the place, with lightning inside the cloud
 // when the weather calls for it; or, for a place far from towns, a clear sky

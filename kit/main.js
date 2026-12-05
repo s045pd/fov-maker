@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The rig: wires the place (scene.js) to the kit's machinery (the lamps, the
 // baked shadows and air, the weather, the camera body, the walker) and runs
 // them on the host site's shared stage clock. A new scene should not need to

@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // A small static server for public/: what the skill's scripts open scenes
 // with (lookdev, the line sketch, the checks), and what `npx fov-maker serve`
 // walks them in. It serves files below public/ only.

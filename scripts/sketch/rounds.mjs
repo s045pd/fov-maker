@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The rounds of a line sketch, as plain data: what each drawing of the place
 // was (sketch.mjs keeps one for every drawing of a changed place), which of
 // them was approved, and every way a build differs from one. Shared by

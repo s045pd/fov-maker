@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // A small modelling kit. Everything in a scene is built in code from these
 // primitives into named buckets, one bucket per material, and each bucket is
 // merged into a single mesh, so a machine detailed down to its bolts costs no

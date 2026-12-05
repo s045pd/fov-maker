@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Shadows for every lamp, baked once. The kit's world is 2.5D: the things
 // that cast the big shadows are upright boxes standing on flat ground (the
 // scene's "blockers"), and the lamps hold still (the one or two that move,

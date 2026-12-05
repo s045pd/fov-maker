@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // A river that gives its own light (config.js WORLD.river): water in a
 // stone channel, sunk below the street, glowing from within. It is the one
 // light in the kit that is not a lamp. A strip of water metres wide lights

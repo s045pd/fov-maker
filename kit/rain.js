@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The rain, three ways. In the air: wind-driven, motion-blurred streaks that
 // live in a box around the camera but stay fixed in the world. On the ground
 // and the roofs: thousands of tiny crowns where the drops land. Off the

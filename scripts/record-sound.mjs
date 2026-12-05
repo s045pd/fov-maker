@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Hear a scene without ears: record its sound as the page would play it,
 // count the boots against the camera's bounces, weigh the boots against the
 // wind, and write the recordings for someone to listen to.

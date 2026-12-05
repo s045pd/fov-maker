@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The place's sound, synthesised in Web Audio so the scene needs no audio
 // files: rain hissing on the ground and drumming on roofs, wind with a
 // whistle in it when it gusts, loose metal banging, thunder that arrives

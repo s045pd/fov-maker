@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The place's own sounds, beyond the weather sound.js makes: beds that loop
 // under everything (insects, a brook, wind in the crowns), calls that come now
 // and then from somewhere round the walker (an owl, a fox, a twig breaking),
@@ -30,7 +31,7 @@
 //   grounds: { name: { voice, level? } }    a boot on that ground
 // and scene.js PLACE.groundAt(position) names the ground underfoot (main.js
 // passes it to sound.js each frame; with none, a boot plays the first ground).
-// The pack's names are the scene's names: fov-sounds.mjs makes one sound per
+// The pack's names are the scene's names: make-sounds.mjs makes one sound per
 // name (several takes of most).
 
 const TAU = Math.PI * 2;
@@ -84,7 +85,7 @@ const rmsTo = (x, r) => {
   if (now > 0) for (let i = 0; i < x.length; i++) x[i] *= r / now;
   return x;
 };
-/** A boot as loud as the recorded ones: its loudest tenth of a second at RMS 0.12 (fov-sounds.mjs). */
+/** A boot as loud as the recorded ones: its loudest tenth of a second at RMS 0.12 (make-sounds.mjs). */
 function bootTo(x, rate) {
   const w = Math.floor(rate * 0.1);
   let best = 0;
@@ -663,7 +664,7 @@ export function createScape(ctx, out, scape, rand) {
   const here = { x: 0, y: 1.6, z: 0 };
 
   // beds: a voice at once, the recording faded in over it when the pack is in.
-  // The voices come out louder than the recordings fov-sounds.mjs levels (the
+  // The voices come out louder than the recordings make-sounds.mjs levels (the
   // night forest's crickets, canopy and brook by 6.0, 4.8 and 5.2 dB): this
   // brings them down to the recordings, so the package sounds like the site
   // and its boots are not under the wind

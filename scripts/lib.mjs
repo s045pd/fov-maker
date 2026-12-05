@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Shared by the fov-maker scripts: where the repository is, a headless
 // Chromium drawing WebGL on the CPU the way the release tools do, and the
 // calls every script makes on a scene's page.

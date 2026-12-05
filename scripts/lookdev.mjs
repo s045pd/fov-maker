@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // One lookdev round: render the scene's six fixed frames the same way every
 // time, lay them out on a contact sheet and write the blind critic's prompt.
 //

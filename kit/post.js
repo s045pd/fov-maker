@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The camera: everything between the scene and the screen. A small-sensor
 // waterproof action cam strapped to a chest, at night: light scattered by
 // the air in the lamps' cones, bloom and veiling glare from water on the

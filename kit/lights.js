@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Every lamp that lights the place, in physical units (candela at the peak of
 // its beam). The one list feeds three.js, the rain streaks, the light in the
 // air and the baked shadows, so rain only shows where a lamp actually shines

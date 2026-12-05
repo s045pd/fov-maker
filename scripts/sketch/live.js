@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The start of a walkable line sketch, as `sketch.mjs <slug> --live <dir>`
 // exports it: lines.html, a copy of the scene's own page, loads this beside
 // the scene's main.js. It puts the page in its build-only mode (?lines=1),

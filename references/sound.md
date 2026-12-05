@@ -2,7 +2,7 @@
 
 # Sound
 
-What was answered at the brief decides how much of this file applies (`config.js` `ASKED.sound`): `none` is a silent page; `code` is the synthesis in `kit/sound.js` and `kit/scape.js` alone (sections 6 to 8); `elevenlabs` is all of it. What ships with this skill is the method, the players, the pack's format and `record-sound.mjs`; the generator that asks ElevenLabs for takes and measures them (section 4) is the host site's own.
+What was answered at the brief decides how much of this file applies (`config.js` `ASKED.sound`): `none` is a silent page; `code` is the synthesis in `kit/sound.js` and `kit/scape.js` alone (sections 6 to 8); `elevenlabs` is all of it: `make-sounds.mjs` asks for the takes, measures them and writes the pack (section 4), and `record-sound.mjs` records what the page then plays (section 7).
 
 On the host site every sound a visitor hears is a recording made with ElevenLabs: the place's beds, its animals and machines, the wearer's own switches, and the boots on each ground. The one exception is a device's electronic tone (a tube charging, a beep), which the model cannot pitch: that is made in code to a reference. Anything the site gives away as files plays a synthesis of each instead. Nobody who builds a scene can hear it, so every take is measured offline, heard by a speech-to-text model, and sent with the report as files for a person to listen to.
 
@@ -58,17 +58,16 @@ Plain sentences, one sound per brief, and say what is **not** in it. What worked
 
 ## 4. The script and its checks
 
-The generator below lives with the host site and is not part of this skill. With any other way of asking for takes, hold them to the same measures; `<skill>/scripts/record-sound.mjs` then records and counts what the page plays.
-
-`<app>/scripts/showcase/fov-sounds.mjs` makes, measures, cuts and packs every sound of a scene. Add the scene to its `SCENES` table (the pack's name and one entry per sound: `id`, `kind`, `seconds`, `takes`, `use`, the brief, and what speech-to-text should hear), then from `<app>/`:
+`<skill>/scripts/make-sounds.mjs` makes, measures, cuts and packs every sound of a scene. `--init` writes the scene's list, `<app>/scripts/showcase/sounds-<slug>.mjs`: the pack's name and one entry per sound (`id`, `kind`, `seconds`, `takes`, `use`, the brief, and what speech-to-text should hear), with the fields explained at its top and one entry of each kind to write over. Keep a comment above each entry on what its earlier briefs came back as. Then:
 
 ```bash
-node scripts/showcase/fov-sounds.mjs <slug> --generate --hear --listen <dir>   # ask for what is missing, hear it, write the pack
-node scripts/showcase/fov-sounds.mjs <slug> --only owl,fox --generate          # again for some
-node scripts/showcase/fov-sounds.mjs <slug> --costs                            # credits spent, per sound
+node <skill>/scripts/make-sounds.mjs <slug> --generate --hear --listen <dir>   # ask for what is missing, hear it, write the pack
+node <skill>/scripts/make-sounds.mjs <slug> --only owl,fox --generate          # again for some
+node <skill>/scripts/make-sounds.mjs <slug> --costs                            # credits spent, per sound
+node <skill>/scripts/make-sounds.mjs <slug>                                    # the pack again from the cached takes
 ```
 
-It needs `ELEVENLABS_API_KEY` (never print it). Takes are cached in `<app>/.cache/fov-sounds/<slug>/` keyed on the brief, so cutting, measuring and packing again cost nothing, and changing a brief asks for new takes of that sound only. Sound Effects costs about 11 credits a second (a 30 s bed 330, an 8 s step take 88, a 2 s click 22).
+It needs `ELEVENLABS_API_KEY` (never print it) and ffmpeg. Takes are cached in `<app>/.cache/fov-sounds/<slug>/` keyed on the brief, so cutting, measuring and packing again cost nothing, and changing a brief asks for new takes of that sound only; keep that folder, since it holds what was paid for. The pack goes to `<app>/public/demos/_shared/<pack>/`, and the script ends with the line the scene's `sound.js` takes (section 6). Sound Effects costs about 11 credits a second (a 30 s bed 330, an 8 s step take 88, a 2 s click 22).
 
 Each take is decoded at 44.1 kHz and measured; a fault drops it:
 

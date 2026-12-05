@@ -195,7 +195,7 @@ npx fov-maker install --global   # into ~/.claude/skills/fov-maker-v2, for every
 npx fov-maker install --dir path # anywhere else an agent reads skills from
 ```
 
-**What the scripts need.** Node 20 or later. The scripts find the host by themselves (or by `FOV_APP=<folder>`) and take Playwright's Chromium and `sharp` from it. `ffmpeg` on the PATH makes the walk's line animatic and runs the sound checks.
+**What the scripts need.** Node 20 or later. The scripts find the host by themselves (or by `FOV_APP=<folder>`) and take Playwright's Chromium and `sharp` from it. `ffmpeg` on the PATH makes the walk's line animatic and runs the sound checks. Recorded sound is made by `scripts/make-sounds.mjs`, which asks ElevenLabs for each take and needs `ELEVENLABS_API_KEY` in the environment; a scene whose sound is made in code needs no key.
 
 <br>
 
@@ -275,10 +275,11 @@ SKILL.md        the procedure the agent follows: the brief, the lines, the build
 kit/            a runnable scene: the camera body, lamps, shadows, air, rain, ground, river, sky,
                 the walker, quality tiers, sound and the headset. A new scene rewrites two files.
 modules/        animals, people, floors and slopes, copied in only where a place needs them
-scripts/        new-scene, sketch, lookdev, check-scene, check-vr, record-sound
+scripts/        new-scene, sketch, lookdev, make-sounds, check-scene, check-vr, record-sound
 references/     the why behind every part, and what a new place can break
 bin/            npx fov-maker: init, vendor, serve and install
 host/           what init writes: the stage and headset runtime, a static server, the page icon
+test/           the skill's own quick tests, a few seconds without a browser: npm test
 ```
 
 <br>
@@ -296,6 +297,16 @@ host/           what init writes: the stage and headset runtime, a static server
 | Glowing Mushroom Forest | 14, blind critic | 21 to 23 ms at its top level, 2387 × 1550; 18 to 20 ms on the level below |
 
 Every number has its source in [`references/scenes.md`](references/scenes.md), with what each place taught the kit.
+
+<br>
+
+## License
+
+FOV Maker is free software under the [GNU Affero General Public License, version 3](LICENSE) (`AGPL-3.0-only`). Copyright © 2026 skillbay.dev.
+
+A scene made with it holds the kit's files, so it is a work based on FOV Maker: it goes out under the same licence, and whoever walks it on the web is given a way to its source.
+
+Three files under `host/public/demos/_shared/` (`stage.js`, `xr.js` and `xr-runtime.js`) are the demo stage and the VR runtime from skillbay.dev, and stay under the MIT License, as their first lines say. three.js and the fonts that `npm install` puts in `public/vendor/` keep their own licences, copied beside them.
 
 <br>
 

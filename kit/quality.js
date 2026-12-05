@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Quality tiers. "high" is the full look; "low" keeps the look but trims the
 // costs (fewer rain streaks, one shadow, no multisampling, a smaller mirror)
 // for phones and for browsers that draw WebGL on the CPU.

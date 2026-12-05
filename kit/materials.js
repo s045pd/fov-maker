@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // What things are made of. Three kinds of surface cover nearly everything:
 //   - weathered paint over steel or concrete (paintMaterial): colour,
 //     roughness and metalness per bucket, rust, grime and wet sheen from the

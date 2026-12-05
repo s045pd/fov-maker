@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The ground: a flat floor at y = 0. Concrete slabs with sawn joints and
 // asphalt patches, the scene's own paint and wear, standing water with rain
 // rings, and a planar mirror of the scene so lights smear down the wet

@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The checks every fov-maker scene passes before anyone is shown it, in real
 // Chromium. They hold what was learned the hard way on the first scene:
 // things that looked fine in every cloud render and failed on a real

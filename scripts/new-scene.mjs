@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Start a new scene from the kit.
 //
 //   node <skill>/scripts/new-scene.mjs <slug> [--with animals,floors,slopes,people]

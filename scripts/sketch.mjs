@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Draw a scene's line sketch: every model the scene builds, drawn in lines
 // from its own geometry, before any light, material, weather or sound is
 // made. The scene's page with ?lines=1 builds the place and stops

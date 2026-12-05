@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Ground a walker climbs: flights of steps, platforms (a loading dock, a
 // terrace, a quay's upper level) and ramps. The plan is plain numbers, read
 // by everything that needs them: the blockers that cast and catch the baked

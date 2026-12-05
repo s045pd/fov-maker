@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // The line sketch's drawing. scripts/sketch.mjs opens a scene's own page
 // with ?lines=1, where kit/main.js builds the place and stops (no bake, no
 // light, no weather, no frame), and adds this module to it. Every model the

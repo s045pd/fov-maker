@@ -1,4 +1,5 @@
 // Powered by https://skillbay.dev
+// SPDX-License-Identifier: AGPL-3.0-only
 // Uneven ground under lamps: a lane climbing a hillside village, a quay
 // that slopes to the water, a mountain road with a lamp at each bend. The
 // ground is the scene's own height function, the same one the walker stands

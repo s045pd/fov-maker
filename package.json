@@ -17,10 +17,13 @@
     "procedural"
   ],
   "homepage": "https://skillbay.dev",
-  "license": "UNLICENSED",
+  "license": "AGPL-3.0-only",
   "type": "module",
   "bin": {
     "fov-maker": "bin/fov-maker.mjs"
+  },
+  "scripts": {
+    "test": "node --test test/skill.test.mjs"
   },
   "files": [
     "SKILL.md",
