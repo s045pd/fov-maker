@@ -798,11 +798,13 @@ async function main() {
     return;
   }
   if (!existsSync(list)) throw new Error(`${rel(list)} is not there: --init writes one to start from`);
-  if (spawnSync("ffmpeg", ["-version"]).status !== 0) throw new Error("ffmpeg is not on the PATH: every take is decoded, measured and cut with it");
   const scene = sceneOf(slug, (await import(pathToFileURL(list).href)).default);
   const only = valueOf("--only")?.split(",") ?? null;
   for (const id of only ?? []) if (!scene.sounds.some((s) => s.id === id)) throw new Error(`--only ${id}: no such sound in ${rel(list)}`);
   const built = await build(scene, { cache, generate: argv.includes("--generate"), heard: argv.includes("--hear"), only });
+  // ffmpeg is needed only when processing existing takes or generating new ones
+  const needsFfmpeg = built.some(({ takes }) => takes.some((t) => t.file !== null));
+  if (needsFfmpeg && spawnSync("ffmpeg", ["-version"]).status !== 0) throw new Error("ffmpeg is not on the PATH: every take is decoded, measured and cut with it");
   let short = 0;
   for (const { sound: s, takes, ships, short: missing } of built) {
     console.log(`\n${s.id} (${s.kind}): ${ships.length} of ${takes.length} takes ship${missing > 0 ? `, ${missing} short` : ""}`);
