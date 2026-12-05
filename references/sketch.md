@@ -1,0 +1,132 @@
+<!-- Powered by https://skillbay.dev -->
+
+# The line sketch: the scene in lines, agreed and walked before it is lit, and built exactly to it
+
+Right after the brief, before anything is modelled up close, lit or heard, every thing in the place is built in its true size and shape and drawn in lines: a plan from above and the six frames every lookdev round will render, each through the camera body's own lens from chest height, and the walk as a line animatic. The drawing comes from the geometry itself, every piece as it is built, so what the person approves is exactly what the visitor will walk through. It is shown to whoever asked for the scene and drawn again on their notes until they say yes; then the same round is handed to them as a place to walk in, still in lines, in a browser, for a second yes. From then on every piece that was drawn stays where it was to the millimetre, and so do what stops a walker, the frames, the walk and the lamps: modelling for one metre only adds detail to it, and the light, the air and the sound go onto it. Anything else is drawn and shown again.
+
+## Contents
+
+1. [Why the scene is agreed in lines](#1-why-the-scene-is-agreed-in-lines)
+2. [What goes in before the first drawing](#2-what-goes-in-before-the-first-drawing)
+3. [Drawing it](#3-drawing-it)
+4. [Showing it, and the first yes](#4-showing-it-and-the-first-yes)
+5. [Walking it in lines, and the second yes](#5-walking-it-in-lines)
+   - [When they say to skip](#when-they-say-to-skip)
+6. [Held to it](#6-held-to-it)
+7. [How the drawing is made](#7-how-the-drawing-is-made)
+8. [What a line drawing cannot say](#8-what-a-line-drawing-cannot-say)
+
+## 1. Why the scene is agreed in lines
+
+The large corrections to a scene are about the place itself: what stands where, how big it is, how detailed, where the walk starts, what each frame looks at. Made in words, those choices are first seen after the lamps, the baked shadows, the air, the weather and a round of lookdev frames exist, and changing one then means redoing all of that. Models alone are cheap by comparison: a round of drawing takes seconds (the kit's yard 11 s, a walled capital of 760,000 triangles 15 s, in the cloud's software WebGL) and needs no bake.
+
+A sketch made of stand-in shapes is cheaper still, but it is not what gets built, and a scene built from one drifts from it in a hundred small ways nobody agreed to. The drawing here is the build: the same parts, at the same places, seen through the same lens from the same six frames. What the person says yes to is what they get, and the check makes sure of it.
+
+## 2. What goes in before the first drawing
+
+- `config.js`: the brief (its title and lede head the sheet), the camera body, the weather in a line, `WORLD` (the ground's extent, the walk's area).
+- `scene.js`: every thing in the place at its real size and in its real shape as it is seen from a few steps away, with its solids, `LAMPS` where each fitting hangs, where it points and how wide it throws, with a first strength from the lux it should put down (the lamps are placed now, not in lookdev: the drawing shows where each one's light lands), `BLOCKERS`, the `PATH` and the six `SHOTS` ([lookdev.md](lookdev.md#1-six-fixed-frames) says how to choose them). Paint on a flat ground goes in `PLACE.surface.markings` as it will be lit: the drawing outlines it.
+- `<app>/scripts/showcase/sketch-<slug>.json`, which `new-scene.mjs` writes: the words on the drawing.
+
+```json
+{
+  "labels": [{ "name": "Lantern Gate", "at": [0, 7, -4] }],
+  "sees": ["The gate from the road outside the wall: the towers, the arch and its lanterns.", "...six in all"],
+  "rounds": [],
+  "approved": null
+}
+```
+
+A label is written at a point of the place: on the plan it always shows; in a frame it shows where nothing stands well in front of its point, so put the point on or just in front of what it names. Name what the person will want to talk about. `sees` is one sentence per frame, for the person reading the sheet. `rounds` and `approved` are written by `sketch.mjs`, never by hand. The file lives beside the scene's check, not in the demo folder: a demo's files are counted, hardened and shipped, and this is a working record of the build. The kit's own is [scripts/sketch/kit.json](../scripts/sketch/kit.json).
+
+How far to take the models before the first drawing: every shape that shows from a few steps away, true to size. A gable's pitch, a skip's raked ends, the arm and the floods on a pole, a doorway's depth, steps, rails and kerbs are shapes; they are drawn and agreed. Bolts, plates, hinges, seams, lettering, a cable run along a wall are detail, added in the next step without a new round ([§6](#6-held-to-it)). A first round may be rougher, to settle the layout, if that is what they want to see first; the round that gets the yes has every shape, because nothing drawn in it can move afterwards.
+
+## 3. Drawing it
+
+```bash
+node <skill>/scripts/sketch.mjs <slug>              # the sheet
+node <skill>/scripts/sketch.mjs <slug> --walk       # and the walk, as a line animatic (walk.mp4)
+```
+
+The script opens the scene's own page with `?lines=1&quality=high`: `main.js` builds the place exactly as a visitor's page does and stops there, before any bake, light, weather or frame, and the drawing ([scripts/sketch/draw.js](../scripts/sketch/draw.js)) is added to it. It writes `<out>/rNN/` under `$FOV_OUT/<slug>/sketch` (or the system temp folder): `sheet.png`, the plan and the six frames on their own (`plan.png`, `shot-N.png`) and `round.json`.
+
+Each drawing of a changed place is a new round, numbered in the sketch file, with its date and its record: a fingerprint of every piece, what stops a walker, the six frames, the walk and the lamps. Drawing an unchanged place draws the same round again. Pieces that are new or changed since the approved round, or before any yes since the round before, are drawn in red; detail added to an approved round is drawn in blue; lamps moved or added are drawn in red too; and the sheet says how many of each there are and how many are gone. A round that changes only lamps needs the drawing's yes alone: the walk in lines that was approved still stands (`lampsOnly` and `stage` in `rounds.mjs`).
+
+The sheet carries the scene's title and lede, the weather in a line, the round and its status, the plan (every part from above, the lamps with a number, their height and the lux straight under each, a lamp that moves where it starts with its route dashed, the walk from its start to an arrow, each frame as a numbered wedge of what it takes in, a 5 m grid, a scale bar), the six frames with their names and what each sees, a key, the walk's length and time, and the parts, triangles and fingerprint.
+
+## 4. Showing it, and the first yes
+
+Send the sheet to whoever asked for the scene, with the walk when the walk matters. Say in a line what the drawing leaves out: light, materials, weather and sound come next, on these models. Ask about what it shows: what stands where, how big, how detailed, where the walk goes, what each frame looks at.
+
+Change the models on their notes and draw again; every round's folder is kept. Their yes is recorded with
+
+```bash
+node <skill>/scripts/sketch.mjs <slug> --approve "their words"
+```
+
+which writes `approved: { round, on, said }` against the latest round, and only while the build is still exactly what that round drew.
+
+## 5. Walking it in lines
+
+After the first yes, the same round, drawn live: a page that builds the models and draws their lines many times a second, full window, for the person to walk through before anything is lit. It is the cheapest way to stand in the place: no bake, no light, no texture, no weather, nothing to make but a copy of files.
+
+```bash
+node <skill>/scripts/sketch.mjs <slug> --live <dir>
+```
+
+writes `<dir>/site`, static files for the root of any host, and `<dir>/live-*.png`, a look at it running (the tour, frame 3, a few steps forward). `site/index.html` opens `/demos/<slug>/lines.html`: a copy of the scene's own page that also loads [scripts/sketch/live.js](../scripts/sketch/live.js), which waits for the place, adds the drawing and starts it live with the labels and the round from `site/sketch/words.json`. The scene's files are copied as they are; harden them before the copy goes anywhere public, the way a scene's preview is hardened.
+
+- **The body is the scene's own.** `?lines=1` hands `createPlayer` from `player.js` to the drawing, so a step goes where the visitor's will: the same solids, the same bounds, the same step, sway and wind. The lens is `BODY.fov` and `BODY.lens`, so a frame here is the frame the sheet drew.
+- **Keys.** It opens on a tour of the walk. A click (or a tap, or a pad's stick) walks in from where the tour stands; W A S D or the arrows walk, the mouse or the right thumb looks, Shift runs, Esc lets the mouse go. 1 to 6 stand in the six frames, T goes back to the tour from the nearest point of the walk, M hides the plan, L the labels, H the keys.
+- **On screen.** The plan sits in a corner with where the walker stands and which way the chest points. Labels stand at their points and show only when nothing is in front of them (the drawing's own distances, read back a few times a second without waiting on them). Changed parts are red against the yes, or against the round before when there is none.
+- **Speed.** One look per pixel and a smaller ring for the far repeats; the coloured lines are hidden by the drawing's distances instead of drawing every model twice; at most 4.2 million pixels a frame. A walled capital of 760,000 triangles took 2.5 ms a frame at 2048 × 1536 on an Apple-silicon laptop, each frame waited for. `window.__SKETCH__.liveBench(120)` times it on whatever machine opens the page: it draws along the walk and waits for every frame, so a hidden tab's slowed clock does not count. `liveStats()` says what it is doing.
+- **The second yes.** Send the link (hardened, on a preview address) and ask what the drawing could not show: how far things are, what a turn reveals, what is in the way, how the walk feels at walking pace. A change on their notes is a new round: draw it, show the sheet, record that yes, and let them walk it again. Their yes after walking is recorded with
+
+  ```bash
+  node <skill>/scripts/sketch.mjs <slug> --approve-walk "their words"
+  ```
+
+  which writes `walked: { round, on, said }`, only for the round whose drawing they approved and only while the build is still that round.
+
+### When they say to skip
+
+Both steps are for the person who asked for the scene; if they say to go straight to it, go straight to it. Record their words, so the check, the report and the next person know it was their call:
+
+```bash
+node <skill>/scripts/sketch.mjs <slug> --skip "their words"        # neither the drawing nor the walk
+node <skill>/scripts/sketch.mjs <slug> --skip-walk "their words"   # the drawing, but not the walk
+```
+
+`skipped: { what, on, said }` goes in the sketch file. With both skipped, the scene has nothing to be held to and the check passes it with their words. With only the walk skipped, the drawing's yes is still needed and the scene is held to that round. A yes recorded later (`--approve`) clears a skip of both.
+
+## 6. Held to it
+
+`check-scene.mjs` (its `sketch` part) fails a scene whose round was approved but not walked (unless the walk was skipped), opens the scene in the same build-only mode, fingerprints it piece by piece, and fails unless
+
+- every piece drawn in the approved round is still there, every vertex within a millimetre of where it was drawn;
+- every piece added since is detail: at most a metre across, or thin (12 cm at most) and no longer than two metres (`isDetail` in [scripts/sketch/rounds.mjs](../scripts/sketch/rounds.mjs)): a bolt, a plate, a handle, a hinge, lettering, a hose or a cable run, never a new mass, wall, vehicle or doorway;
+- what stops a walker (the scene's solids) is what was walked;
+- the six frames, the walk and the lamps hang and aim where they were drawn.
+
+It fails a scene with no sketch file or one that was never approved, and passes one whose sketch file records that both steps were skipped. Any other change after the yes, a moved bollard or a new building, is drawn as a new round, shown, and approved again, and then the scene is held to that round; it is cheapest to get the shapes right before the first yes. A drawing made after detail was added shows it in blue and says that nothing needs approving again. Light, materials, the air, the weather and the sound are not in the fingerprint, so lookdev never needs a new round.
+
+What a piece is: each thing a scene hands to `Parts.add` (kit.js keeps each a group of its own inside the merged part it goes in), each instance of an instanced part, and any other part as a whole. A piece that a scene merges by itself before adding it is one piece; keep detail out of the agreed shapes' merges, or adding it changes them.
+
+Every lookdev round of a scene with a sketch also lays the scene's lines over its frames, in cyan (`over-N.png`, `over-sheet.jpg`; `sketch.mjs <slug> --over <round folder>` does it for any round). Being drawn from the same geometry through the same lens, they fall exactly on the rendered edges; the critic never sees them.
+
+## 7. How the drawing is made
+
+Every part is drawn once into a picture of its facing, its own number (each instance of an instanced part its own) and its distance. A line goes wherever the number changes (one part meets another, or the sky), where the facing turns by more than about 25 degrees, or where the distance bends (its inverse is flat across any plane, so only a crease or an edge shows). The paint on a flat ground is drawn the same way, each kind of paint a number of its own, in a brown of its own so it is not taken for an edge of something built. Fine repeats too far off to draw (the ribs of a sheet a street away) go grey instead of beating against the pixels. Glows, beams and the air are left out of the drawing, though not out of the fingerprint. The coloured lines (walk, frames, lamps, grid, contours on uneven ground) are hidden behind the models. The picture is bent by the camera's own lens polynomial (`BODY.fov`, `BODY.lens`, the same as post.js), with a slight wobble of the hand.
+
+The fingerprint is one number per piece: its vertices in the world rounded to the millimetre and its triangles (an instance: its shape's number and where it stands). The place's fingerprint is that list sorted, so pieces built in another order, or moved into another part, are the same place. The sketch file keeps the list, packed, for the rounds still needed (the approved and walked ones and the last two), and the solids as `[cx, cz, hx, hz, ry]`.
+
+What it has cost so far, in the cloud's software WebGL: the kit's yard (18 parts, 14,108 triangles) draws its sheet in about 11 seconds, and a walled capital (17 parts, 762,605 triangles) in about 15, its lines falling exactly on its lookdev frames.
+
+## 8. What a line drawing cannot say
+
+- **Light.** Where a lamp hangs, where it points and where its light lands on the ground (a solid ring for the full beam, a dashed one for the edge of its cone) are drawn and agreed here; how bright it is exactly, its colour, its shadows and the air come with lookdev.
+- **Materials and what a shader alone draws.** A pattern a material paints (bricks drawn by a shader, a decal's colour) is not a line; a leaf card cut out by its shader is drawn as its card. A part a shader moves (a flag in the wind, rippling water) is drawn at rest.
+- **Weather and sound.** Neither is in a line drawing.
+- **Snow on a flat ground** is drawn as the flat ground; uneven ground is the scene's own mesh, with contours every 2 m (`PLACE.contour`).
+- **Under a canopy** the plan from above is all crowns. `PLACE.planTop` cuts the plan at a height over the datum (a wood: a little under the lowest crowns): everything above it is left out of the plan only, and the trunks show as their cut rounds. The frames are drawn whole. It is one height for the whole plan, not a height over the ground: put it a man's height or more over the highest ground the walk crosses, or the ground there is cut away with everything on it (a wood on a plateau over a hollow: over the plateau, and in the hollow the lower crowns show).
+- **Whether it will be fast.** The sheet counts the triangles; the frame time comes with the scene ([fast.md](fast.md)).

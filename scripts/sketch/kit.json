@@ -1,0 +1,232 @@
+{
+  "poweredBy": "https://skillbay.dev",
+  "sample": true,
+  "labels": [
+    {
+      "name": "Shed, bay 4",
+      "at": [0, 5.4, -17]
+    },
+    {
+      "name": "Roller door",
+      "at": [0, 2.2, -11.9]
+    },
+    {
+      "name": "Site cabins",
+      "at": [-21, 5.3, -16.75]
+    },
+    {
+      "name": "Skips",
+      "at": [14.6, 1.6, -1.6]
+    },
+    {
+      "name": "Yard wall",
+      "at": [-12, 2.5, 26.15]
+    },
+    {
+      "name": "Works building",
+      "at": [-8, 13.2, 64]
+    },
+    {
+      "name": "LED pole",
+      "at": [0, 9.2, 4]
+    },
+    {
+      "name": "Sodium pole",
+      "at": [-28, 9.2, 10]
+    },
+    {
+      "name": "Paving",
+      "at": [-21, 0, -14]
+    },
+    {
+      "name": "Keep clear",
+      "at": [0, 0, -9.4]
+    }
+  ],
+  "sees": [
+    "From the gate: the yard opening out, the LED pole in the middle distance, the shed at the back.",
+    "Close on the pole's foot: plinth, bolts, the access door and the impact hoops.",
+    "The roller door under its wall pack, bollards either side, the keep-clear box at its foot.",
+    "Two skips at the edge of the pole's light, their far ends falling into the dark.",
+    "Across the dark half of the yard to the boundary wall, marker lamps on its piers, the works building beyond.",
+    "Up at the LED pole's head from a distance, its four floods."
+  ],
+  "rounds": [
+    {
+      "round": 1,
+      "on": "2026-12-04",
+      "place": {
+        "hash": "b5c14170",
+        "parts": 18,
+        "pieces": 334,
+        "triangles": 14108,
+        "list": "LaLPAJ3obQSNNwcGURtgCH1rEQm9MyoJHUZvCWnD2wv9og8NEzd0DYmjmQ0zslQOtXMOD8l7Hw9twR8PFRoDEv0zxhLcYzgUs2I4Fe2DFxe90fsXlWNIGm0KaBrRP7kcDei+HG2T/Byd+rId5bnUHd3b6R4NGBAfbb1zIKNqyCLRTksjBT/BI51IJiTlnCkkIT3KJa2W+SYR3bwni9wVKKm3jij9WJEqrV+1KmH3iSwd61MtSSg2LlHUmy7tucYuLVu1L92OpzBt9SUxKSuFMT1MkjFxJf4xEHvHMm2tsDMJzyw0vbqtNO3vSTXxp/I1PfUlN+2/Xjdlpcw4/ZnsOCVJBjltAo05PV9IOp17ujoJuds6VYExO4OWkztp8Bc8eeIpPI11/jztw1I//eWwP+03skCp1eRAAVENQZ22P0I5h2dCPVX9QomDb0O55qpDnaePRLmLrERtALNEsSqcRiDnpUY9tg9H3Y3CR60u4UfNgjdIqRk2St2KxUyz8fhM7T9JTl1Ckk6rkwlQc/9fUKXAeFAfawFRnaZ1U20o0lPt/npU7YGlVAtQClW90upWddYvVz03C1jdcLZYAVNAWQF0SllLGn9aHSnRWu3o/1rtuIVbrWJpXGPm2V49noRffW9UYLeH12ApJThhbBQ4Yu1G7mINUCljXVvmYy0A1mRdxQhlOQ8BZk1bIWdtynVnFXdMaN18UGopnvlq7TE4a32VsWyxPM1sgb4RbYkA3G29/01uX9q1brMQEW/N71FvFSD6b72qKHDVrRZxGR0Ncv1/fXL5LBRz7Sd+c+2jSHRweg927UI2dhXO3HkdmPF5zZUben3yI3r1kC57/e5Ve73ivXspXdJ7PfnzfHW+C33Y1jSAbQg8gpXI7YPVgRiFXQKnhpnRw4ZpCc+G1VwGhyv5WIeB53GHnZHXh12A8ofvO6CIhWk8ig2BEIu9OGqLAXiMi7lxdowDSeSM/TPHjjv3u4/95f6PTV8skANL5ZDN47OS80/8kkHlP5S55z2WRY1xl39zgZeJUxiY7YZKmP3JoZiATWSZ5YrbmTXoBJs538ybo4wLnDndjJzVJZucYXbGnt0sR5+XSYeff7SRn80pU6Cdtt6h3Uf4odlSLaMhHoajuRiRo1G+rqNdjo+k4Yu8pCniz6a5ExqnLczop7nyOqm98iyq7F9qqj1VP6w992KsVRnNrI1zyK3de9GurcgGrz0WTrAtEpSwnesbsWNKWbHdCF2xbUORsamjsrENtx2y3TFTso2DQ7QpNp20fSBstZlJm7Vdj4O27T2NuHlXn7kJxQy6HZ1humnlR7vdC8i84f22vt25wb7lpAu/QU5+wBn6q8Fj7yXC3U5uw7kxSsXdBlXGM6X4yF3d+8gzHlbJB6KYyQ39TcrNS07LsHJ3zO20Es0tvgbP7fiL0dEiCtLNihfUjfy41HMi6NSjZQPV3VUi1a3rZ9U9OLXVvcRb1qWdvdapY9bW7dge2Fkcftip3YbYLYVD2rE0R9odhoXajX6J2vmY29qdJgfc5SFA3On/Et1t9jPd8HOG3XGgT+D5QCfhzbg14bkpauHRfIXhtWLD4a1e+uHxKY3i7dca49FBwOMJzGzkZZpb5e3Qj+Zl+Ffp3RCZ6U25POrNby3s7fiW7Bd/r+wtJzPujfpS7w3kL/Ch6HjwrYzB8HzSoPKFuSvzfU5g8/17+vQ5ISj1ba/w9ytKvPhdxcr4ySoo+a0AxfrtfW37qenh+yd3l/wjjgv9baUS/T3LfP2tcj3+pSKC/w=="
+      },
+      "solids": [
+        [
+          -28,
+          10,
+          0.36,
+          0.66,
+          0
+        ],
+        [
+          -24.5,
+          -16.75,
+          0.5,
+          1.3,
+          0
+        ],
+        [
+          -21,
+          -16.75,
+          3.03,
+          1.28,
+          0
+        ],
+        [
+          -19.1,
+          -15.34,
+          0.5,
+          0.17,
+          0
+        ],
+        [
+          -2.7,
+          -11.1,
+          0.09,
+          0.09,
+          0
+        ],
+        [
+          -2.7,
+          -9.4,
+          0.09,
+          0.09,
+          0
+        ],
+        [
+          0,
+          -17,
+          8.06,
+          5.06,
+          0
+        ],
+        [
+          0,
+          4,
+          0.36,
+          0.66,
+          0
+        ],
+        [
+          0,
+          26.15,
+          44,
+          0.27,
+          0
+        ],
+        [
+          2.7,
+          -11.1,
+          0.09,
+          0.09,
+          0
+        ],
+        [
+          2.7,
+          -9.4,
+          0.09,
+          0.09,
+          0
+        ],
+        [
+          7.65,
+          -11.92,
+          0.07,
+          0.07,
+          0
+        ],
+        [
+          14.4,
+          -2.95,
+          1.85,
+          1.01,
+          0
+        ],
+        [
+          14.7,
+          -0.25,
+          1.85,
+          1.01,
+          0
+        ]
+      ],
+      "shots": [
+        {
+          "name": "down the yard",
+          "pos": [-34, 1.42, 8],
+          "look": [0, 1.6, 3],
+          "roll": -0.05
+        },
+        {
+          "name": "pole foot at one metre",
+          "pos": [1.7, 1.42, 5.6],
+          "look": [0, 0.75, 4],
+          "roll": 0.06
+        },
+        {
+          "name": "shed door",
+          "pos": [3.2, 1.42, -5.4],
+          "look": [-0.5, 2.6, -12],
+          "roll": -0.04
+        },
+        {
+          "name": "skips",
+          "pos": [10.4, 1.42, 3.6],
+          "look": [14.6, 0.8, -1.6],
+          "roll": 0.07
+        },
+        {
+          "name": "across to the wall",
+          "pos": [10, 1.42, 12],
+          "look": [-22, 2.2, 26],
+          "roll": -0.06
+        },
+        {
+          "name": "the lamp and its rain",
+          "pos": [12, 1.42, 9.5],
+          "look": [0, 4.6, 4],
+          "roll": 0.05
+        }
+      ],
+      "path": [
+        [-34, 8],
+        [-22, 6.4],
+        [-9, 5.2],
+        [2.6, 1.2],
+        [8.5, -3],
+        [10.5, -8.5]
+      ],
+      "lamps": [
+        {
+          "pos": [0, 8.75, 4],
+          "aim": [0, 0, 4]
+        },
+        {
+          "pos": [-28, 8.75, 10],
+          "aim": [-28, 0, 10]
+        },
+        {
+          "pos": [0, 4.55, -11.65],
+          "aim": [0, 0, -8.8]
+        },
+        {
+          "pos": [-21, 2.6, -15.25],
+          "aim": [-21, 0, -13.3]
+        }
+      ]
+    }
+  ],
+  "approved": null
+}
