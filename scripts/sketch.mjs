@@ -219,7 +219,10 @@ export async function drawSketch(slug, { out, walk = 0, size = [1440, 810], root
       // what the scene check would refuse later, while the place is still lines (draw.js layout)
       const layout = await s.page.evaluate(() => window.__SKETCH__.layout());
       const { round, fresh } = roundFor(sk, now);
-      if (fresh) sk.rounds.push({ round, on: date, ...now });
+      // a drawing the layout check refuses is a draft: drawn so its faults can be seen, but not
+      // recorded, so the fixed drawing keeps its number and its red still counts from the round before
+      const draft = fresh && layout.problems.length > 0;
+      if (fresh && !draft) sk.rounds.push({ round, on: date, ...now });
       // what changed is drawn in red: since the approved round, or else since the last one shown
       const base = baselineFor(sk, round);
       // (once a round was approved, what is added to it that is only detail is drawn in blue, not red)
@@ -229,7 +232,7 @@ export async function drawSketch(slug, { out, walk = 0, size = [1440, 810], root
       const baseDir = outDir(slug, out);
       const dir = path.join(baseDir, `r${String(round).padStart(2, "0")}`);
       mkdirSync(dir, { recursive: true });
-      report = { slug, round, fresh, sketch: sketchFile(slug), since: base?.round ?? null, changed, detail, gone, lampsMoved, approved: sk.approved, layout, files: {} };
+      report = { slug, round, fresh, draft, sketch: sketchFile(slug), since: base?.round ?? null, changed, detail, gone, lampsMoved, approved: sk.approved, layout, files: {} };
       await s.page.evaluate((o) => window.__SKETCH__.sheet(o), { round, sample: !!sk.sample, approved: sk.approved, since: base?.round ?? null, gone, lampsMoved, shotW: size[0], shotH: size[1], date });
       const sheet = path.join(dir, "sheet.png");
       await s.page.locator("#sheet").screenshot({ path: sheet });
@@ -287,7 +290,7 @@ export async function drawSketch(slug, { out, walk = 0, size = [1440, 810], root
   } finally {
     await browser.close();
   }
-  if (report.fresh) writeSketch(slug, sk);
+  if (report.fresh && !report.draft) writeSketch(slug, sk);
   return report;
 }
 
@@ -464,17 +467,18 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     process.exit(0);
   }
   const report = await drawSketch(slug, { out: flags.out, walk: flags.walk, root: flags.root, size: String(flags.size ?? "1440x810").split("x").map(Number) });
-  console.log(`round ${report.round} of ${slug}${report.fresh ? " (new)" : " (unchanged since it was drawn)"} in ${report.drawSeconds} s: ${report.parts} parts, ${report.pieces} pieces, ${report.triangles} triangles, fingerprint ${report.fingerprint}`);
+  console.log(`round ${report.round} of ${slug}${report.draft ? " (a draft: not recorded)" : report.fresh ? " (new)" : " (unchanged since it was drawn)"} in ${report.drawSeconds} s: ${report.parts} parts, ${report.pieces} pieces, ${report.triangles} triangles, fingerprint ${report.fingerprint}`);
   console.log(`sheet: ${report.files.sheet}`);
   console.log(report.files.closeups ? `close-ups: ${report.closeups} things: ${report.files.closeups} (show it with the sheet)` : "close-ups: none (scene.js has no PLAN, CLOSEUPS or blockers to draw close)");
   if (report.files.walk) console.log(`walk: ${report.walkFrames} frames in ${report.walkSeconds} s: ${report.files.walk}`);
   const lay = report.layout;
   console.log(`layout: the walk keeps ${lay.pathClearance ?? "-"} m from ${lay.solids} solids (0.8 needed); frames standing ${lay.shots.filter((x) => x.stands).length} of ${lay.shots.length}; ${lay.walkThroughs ? `${lay.walkThroughs.points} points walked through of ${lay.walkThroughs.tested} tested` : "walk-throughs not checked (an older kit/main.js)"}`);
   for (const p of lay.problems) console.log(`LAYOUT ${p}`);
-  if (lay.problems.length) console.log("fix these before the drawing is shown: check-scene.mjs refuses each of them (references/sketch.md)");
+  if (lay.problems.length) console.log(report.draft ? `fix these and draw again: round ${report.round} is not recorded while the layout check refuses it, so the fixed drawing keeps its number (references/sketch.md)` : "fix these before the drawing is shown: check-scene.mjs refuses each of them (references/sketch.md)");
   if (report.since) console.log(`since round ${report.since}: ${report.changed} pieces new or changed (red), ${report.detail} pieces of detail added (blue), ${report.gone} gone, ${report.lampsMoved} lamps moved or new (red)`);
   const onlyDetail = report.approved && report.since === report.approved.round && !report.changed && !report.gone && !report.lampsMoved;
   const onlyLamps = report.approved && report.since === report.approved.round && !report.changed && !report.gone && !report.detail && report.lampsMoved;
+  if (report.draft) process.exit(report.problems.length ? 1 : 0);
   console.log(report.approved ? `approved in round ${report.approved.round}${report.approved.round === report.round ? "" : onlyDetail ? `; round ${report.round} only adds detail to it (blue): nothing to approve again, and check-scene.mjs holds the rest` : onlyLamps ? `; round ${report.round} only moves lamps (red): show the sheet for one yes (--approve); the walk in lines still stands` : `; this is round ${report.round}: show it and record the yes again`}.` : "not approved yet: show the sheet and the close-ups, and record the yes with --approve; then let them walk it (--live) and record that yes with --approve-walk, before lighting anything.");
   for (const p of report.problems) console.log(`PROBLEM ${p}`);
   process.exit(report.problems.length ? 1 : 0);

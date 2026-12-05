@@ -195,6 +195,15 @@ npx fov-maker install --global   # into ~/.claude/skills/fov-maker-v2, for every
 npx fov-maker install --dir path # anywhere else an agent reads skills from
 ```
 
+**Updating.** A newer version replaces the skill's copy in the project; nothing else changes:
+
+```bash
+npm install fov-maker@latest && npx fov-maker install --force    # from npm
+git -C fov-maker pull && node fov-maker/bin/fov-maker.mjs install --force    # from a clone
+```
+
+A scene keeps the kit it was started from: `new-scene.mjs` copied the kit into its folder, and that copy belongs to the scene. To give a scene a newer kit, compare each file the kit's table marks "leaves alone" ([references/kit.md](references/kit.md#the-files)) with the new `kit/` and copy over the ones the scene never changed; `config.js` and `scene.js` stay the scene's own.
+
 **What the scripts need.** Node 20 or later. The scripts find the host by themselves (or by `FOV_APP=<folder>`) and take Playwright's Chromium and `sharp` from it. `ffmpeg` on the PATH makes the walk's line animatic and runs the sound checks. Recorded sound is made by `scripts/make-sounds.mjs`, which asks ElevenLabs for each take and needs `ELEVENLABS_API_KEY` in the environment; a scene whose sound is made in code needs no key.
 
 <br>
