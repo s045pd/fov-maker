@@ -487,10 +487,13 @@ const lampLines = LAMPS.map((l) => {
 // lamps, the walk and the six frames (planSheet, sketch.mjs --plan). Once the
 // models are built, each 3D round draws the agreed footprints dashed under
 // them on its plan. A thing is { name, h, and one of: box: [x0, z0, x1, z1],
-// rect: [x, z, w, d, ry], round: [x, z, r], pts: [[x, z], ...] }.
-let PLAN = [];
+// rect: [x, z, w, d, ry], round: [x, z, r], pts: [[x, z], ...] }, and y0 for
+// one held off the ground (a bridge: its close-up frames it, not the air under it).
+let PLAN = [], CLOSEUPS = null;
 try {
-  PLAN = (await import(new URL("scene.js", location.href).href)).PLAN ?? [];
+  const own = await import(new URL("scene.js", location.href).href);
+  PLAN = own.PLAN ?? [];
+  CLOSEUPS = own.CLOSEUPS ?? null;
 } catch {
   PLAN = [];
 }
@@ -533,6 +536,87 @@ function planRecord() {
   let h = FNV;
   for (const ch of JSON.stringify({ things, ...rest })) h = mix(h, ch.charCodeAt(0));
   return { hash: hex(h), things: things.length, lamps: LAMPS.length, walk: Math.round(PATH.length > 1 ? walkPlan(10).total : 0) };
+}
+
+// ------------------------------------------------------------------ close-ups
+// A plan and six frames show where things stand, not what each one looks
+// like: every round also draws the main things one by one, close, so their
+// shapes are agreed with the layout (closeSheet). scene.js CLOSEUPS picks
+// them: a name in PLAN, or { name, pos, look } for a view of your own.
+// Without it the biggest things in PLAN are taken (a series, "Tower A" to
+// "Tower F", once), up to twelve; without PLAN, the biggest blockers.
+const r1 = (v) => Math.round((v ?? 0) * 10) / 10;
+const seriesOf = (name) => String(name).replace(/,?\s+\d+(\.\d+)?\s*m up$/, "").replace(/[\s,]+(\d+|[A-Z])$/, "");
+function boxOfPlan(p) {
+  const run = footprint(p), xs = run.map((q) => q[0]), zs = run.map((q) => q[1]);
+  // (y0: where a thing held up starts, a bridge or a roof; its h is still its top over the ground)
+  const g = Math.min(...run.map(([x, z]) => ground(x, z))), y0 = g + (p.y0 ?? 0);
+  return [Math.min(...xs), y0, Math.min(...zs), Math.max(...xs), Math.max(y0 + 0.5, g + (p.h ?? 1)), Math.max(...zs)];
+}
+const volumeOf = (b) => (b[3] - b[0]) * (b[4] - b[1]) * (b[5] - b[2]);
+function closeTargets(max = 12) {
+  if (Array.isArray(CLOSEUPS))
+    return CLOSEUPS.map((c) => {
+      if (typeof c !== "string") return { name: c.name, size: c.size ?? "", pos: c.pos, look: c.look };
+      const p = PLAN.find((q) => q.name === c);
+      if (!p) throw new Error(`scene.js CLOSEUPS names "${c}", which is not a thing in PLAN`);
+      return { name: c, size: `${sizeOf(p)} · ${r1(p.h)} m high`, box: boxOfPlan(p) };
+    });
+  const seen = new Set(), out = [];
+  if (PLAN.length) {
+    for (const p of PLAN.filter((q) => (q.h ?? 0) >= 2).map((q) => ({ p: q, b: boxOfPlan(q) })).sort((a, b) => volumeOf(b.b) - volumeOf(a.b))) {
+      const s = seriesOf(p.p.name);
+      if (seen.has(s) || out.length >= max) continue;
+      seen.add(s);
+      out.push({ name: p.p.name, size: `${sizeOf(p.p)} · ${r1(p.p.h)} m high`, box: p.b });
+    }
+    return out;
+  }
+  return BLOCKERS.map((b, i) => ({ name: `Blocker ${i + 1}`, size: `${r1(b.x1 - b.x0)} x ${r1(b.z1 - b.z0)} m · ${r1(b.h)} m high`, box: [b.x0, b.y0 ?? 0, b.z0, b.x1, b.h, b.z1] }))
+    .sort((a, b) => volumeOf(b.box) - volumeOf(a.box))
+    .slice(0, max);
+}
+/**
+ * A close-up's camera: a plain lens (no bend), a three-quarter view from the
+ * side the walk sees, raised a little, the thing filling the frame. What
+ * stands between it and the camera is cut away by the near plane, so the
+ * thing is seen whole; what stands behind it stays, for scale.
+ */
+function closeCamera(c, aspect) {
+  const fov = 32;
+  if (c.pos) {
+    const cam = new THREE.PerspectiveCamera(fov, aspect, 0.06, 1500);
+    cam.position.set(...c.pos);
+    cam.lookAt(...c.look);
+    cam.updateMatrixWorld();
+    return cam;
+  }
+  const [x0, y0, z0, x1, y1, z1] = c.box;
+  const cx = (x0 + x1) / 2, cy = (y0 + y1) / 2, cz = (z0 + z1) / 2;
+  const R = 0.5 * Math.hypot(x1 - x0, y1 - y0, z1 - z0);
+  // the side the walk sees: toward its nearest point (or its start, if it runs over the thing)
+  let best = null;
+  for (const [px, pz] of PATH.length > 1 ? dense(PATH, 1) : []) {
+    const d = Math.hypot(px - cx, pz - cz);
+    if (!best || d < best.d) best = { d, px, pz };
+  }
+  let dx = 0, dz = -1;
+  if (best && best.d > 0.5) [dx, dz] = [(best.px - cx) / best.d, (best.pz - cz) / best.d];
+  else if (PATH.length) {
+    const l = Math.hypot(PATH[0][0] - cx, PATH[0][1] - cz) || 1;
+    [dx, dz] = [(PATH[0][0] - cx) / l, (PATH[0][1] - cz) / l];
+  }
+  // a three-quarter view: turned 35 degrees off that, raised 16
+  const turn = 0.61, el = 0.28;
+  const ux = dx * Math.cos(turn) - dz * Math.sin(turn), uz = dx * Math.sin(turn) + dz * Math.cos(turn);
+  const half = (Math.min(fov, (2 * Math.atan(Math.tan(((fov * Math.PI) / 180) / 2) * aspect) * 180) / Math.PI) * Math.PI) / 360;
+  const dist = (R / Math.sin(half)) * 1.04;
+  const y = Math.max(cy + dist * Math.sin(el), ground(cx + ux * dist, cz + uz * dist) + 1.2);
+  const cam = new THREE.PerspectiveCamera(fov, aspect, Math.max(0.1, dist - R * 1.05), dist + R * 3);
+  cam.position.set(cx + ux * dist * Math.cos(el), y, cz + uz * dist * Math.cos(el));
+  cam.lookAt(cx, cy, cz);
+  cam.updateMatrixWorld();
+  return cam;
 }
 
 /** The lux a lamp puts on the ground at (x, z), worked out as the kit's shaders light it (lights.js, shadows.js):
@@ -863,6 +947,8 @@ function draw(view) {
     const p = planCamera(planBounds(), W / H);
     cam = p.cam;
     scale = p.metres / W;
+  } else if (view.kind === "close") {
+    cam = closeCamera(view.close, W / H);
   } else {
     cam = shotCamera(view.shot ?? SHOTS[view.n - 1], W / H);
     k = BODY.lens;
@@ -1022,6 +1108,8 @@ body > :not(#sheet):not(#single):not(#sk-live) { display: none !important; }
 #sheet .things th, #sheet .things td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid #d8d2c4; }
 #sheet .things td:nth-child(n+2), #sheet .things th:nth-child(n+2) { white-space: nowrap; }
 #sheet .frames { margin: 0; padding-left: 18px; font-size: 15px; }
+#sheet .closes { display: grid; gap: 30px 32px; margin-bottom: 30px; }
+#sheet .pic.close { border: 1px solid #d8d2c4; }
 #sheet aside h2:not(:first-child) { margin-top: 22px; }
 #sheet aside p, #sheet aside ul { margin: 0; font-size: 17px; }
 #sheet aside ul { padding-left: 0; list-style: none; }
@@ -1193,6 +1281,30 @@ function planSheet(o = {}) {
 </section>
 <footer>A plan only: nothing is modelled yet. After the yes the things are built in 3D on these footprints and heights; a change to a footprint, a height, a lamp, the walk or a frame is drawn and shown again as a new round of the plan.</footer>`;
   return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ planW, planH }));
+}
+
+/**
+ * The main things one by one, close (closeTargets, closeCamera), on a sheet
+ * of their own beside the plan and the six frames. o: { round, approved,
+ * date, w, h (each drawing), cols }.
+ */
+function closeSheet(o = {}) {
+  const { w = 740, h = 555, cols = 3, date = "" } = o;
+  const d = describe();
+  const list = closeTargets();
+  const status = o.sample ? "The kit's own sketch" : o.approved ? `Approved in round ${esc(o.approved.round)}${o.approved.on ? `, ${esc(o.approved.on)}` : ""}` : "Waiting for a yes";
+  const figs = list.map((c, i) => {
+    const r = draw({ kind: "close", close: c, w, h, ss: 2.5, labels: false, n: i + 1 });
+    return `<figure>${figure(`close-${i + 1}`, r, "close")}<figcaption><b>${i + 1} · ${esc(c.name)}</b> ${esc(c.size)}</figcaption></figure>`;
+  });
+  document.getElementById("sheet").innerHTML = `
+<header>
+  <div><p class="sk-kicker">${esc(d.kicker)}</p><h1>${esc(d.title)}</h1><p class="sk-lede">Close up: the main things one by one, so their shapes are agreed with the layout.</p></div>
+  <div class="meta"><b>Line sketch · round ${esc(o.round ?? 1)} · close-ups</b>${date ? ` · ${esc(date)}` : ""}<br>${status}<br><span>${list.length} things · a plain lens, three-quarters from the side the walk sees</span></div>
+</header>
+<section class="closes" style="grid-template-columns: repeat(${cols}, ${w}px)">${figs.join("") || "<p>Nothing to draw close: give scene.js a PLAN or CLOSEUPS.</p>"}</section>
+<footer>The same models as the plan and the frames, in the same lines: red is new or changed since the round named on the main sheet. What stands in front of a thing is cut away so it is seen whole.</footer>`;
+  return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ count: list.length, w, h }));
 }
 
 // ------------------------------------------------------------------ walking it, live
@@ -1477,6 +1589,8 @@ window.__SKETCH__ = {
   walkFrames: (fps = 10) => walkPlan(fps).frames,
   describe,
   sheet,
+  /** The main things one by one, close, on a sheet of their own (closeSheet). */
+  closeSheet,
   live,
   /** How the live drawing is doing: { mode, frame, fps, ms, cpu, w, h, frames, at }. */
   liveStats: () => (walking ? { ...walking.stats } : null),

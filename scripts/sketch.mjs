@@ -235,17 +235,29 @@ export async function drawSketch(slug, { out, walk = 0, size = [1440, 810], root
       await s.page.locator("#sheet").screenshot({ path: sheet });
       report.files.sheet = sheet;
       // each drawing on its own, labels and all, at the size it was drawn
-      for (const view of await s.page.$$eval("#sheet .pic", (els) => els.map((e) => e.dataset.view))) {
-        const file = path.join(dir, `${view}.png`);
-        await s.page.evaluate((v) => {
-          const pic = document.querySelector(`#sheet .pic[data-view="${v}"]`).cloneNode(true);
-          pic.id = "single";
-          pic.style.cssText = `position:absolute;left:0;top:0;width:${pic.querySelector("img").width}px;border:0`;
-          document.body.append(pic);
-        }, view);
-        await s.page.locator("#single").screenshot({ path: file });
-        await s.page.evaluate(() => document.getElementById("single").remove());
-        report.files[view] = file;
+      const singles = async () => {
+        for (const view of await s.page.$$eval("#sheet .pic", (els) => els.map((e) => e.dataset.view))) {
+          const file = path.join(dir, `${view}.png`);
+          await s.page.evaluate((v) => {
+            const pic = document.querySelector(`#sheet .pic[data-view="${v}"]`).cloneNode(true);
+            pic.id = "single";
+            pic.style.cssText = `position:absolute;left:0;top:0;width:${pic.querySelector("img").width}px;border:0`;
+            document.body.append(pic);
+          }, view);
+          await s.page.locator("#single").screenshot({ path: file });
+          await s.page.evaluate(() => document.getElementById("single").remove());
+          report.files[view] = file;
+        }
+      };
+      await singles();
+      // the main things one by one, close, on a sheet of their own (draw.js closeSheet)
+      const close = await s.page.evaluate((o) => window.__SKETCH__.closeSheet(o), { round, sample: !!sk.sample, approved: sk.approved, date });
+      report.closeups = close.count;
+      if (close.count) {
+        const file = path.join(dir, "closeups.png");
+        await s.page.locator("#sheet").screenshot({ path: file });
+        report.files.closeups = file;
+        await singles();
       }
       const d = await s.page.evaluate(() => window.__SKETCH__.describe());
       Object.assign(report, { title: d.title, weather: d.weather, walk: d.walk, lamps: d.lamps, parts: d.parts, pieces: d.pieces, triangles: d.triangles, fingerprint: d.fingerprint, shots: d.shots });
@@ -454,6 +466,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   const report = await drawSketch(slug, { out: flags.out, walk: flags.walk, root: flags.root, size: String(flags.size ?? "1440x810").split("x").map(Number) });
   console.log(`round ${report.round} of ${slug}${report.fresh ? " (new)" : " (unchanged since it was drawn)"} in ${report.drawSeconds} s: ${report.parts} parts, ${report.pieces} pieces, ${report.triangles} triangles, fingerprint ${report.fingerprint}`);
   console.log(`sheet: ${report.files.sheet}`);
+  console.log(report.files.closeups ? `close-ups: ${report.closeups} things: ${report.files.closeups} (show it with the sheet)` : "close-ups: none (scene.js has no PLAN, CLOSEUPS or blockers to draw close)");
   if (report.files.walk) console.log(`walk: ${report.walkFrames} frames in ${report.walkSeconds} s: ${report.files.walk}`);
   const lay = report.layout;
   console.log(`layout: the walk keeps ${lay.pathClearance ?? "-"} m from ${lay.solids} solids (0.8 needed); frames standing ${lay.shots.filter((x) => x.stands).length} of ${lay.shots.length}; ${lay.walkThroughs ? `${lay.walkThroughs.points} points walked through of ${lay.walkThroughs.tested} tested` : "walk-throughs not checked (an older kit/main.js)"}`);
@@ -462,7 +475,7 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (report.since) console.log(`since round ${report.since}: ${report.changed} pieces new or changed (red), ${report.detail} pieces of detail added (blue), ${report.gone} gone, ${report.lampsMoved} lamps moved or new (red)`);
   const onlyDetail = report.approved && report.since === report.approved.round && !report.changed && !report.gone && !report.lampsMoved;
   const onlyLamps = report.approved && report.since === report.approved.round && !report.changed && !report.gone && !report.detail && report.lampsMoved;
-  console.log(report.approved ? `approved in round ${report.approved.round}${report.approved.round === report.round ? "" : onlyDetail ? `; round ${report.round} only adds detail to it (blue): nothing to approve again, and check-scene.mjs holds the rest` : onlyLamps ? `; round ${report.round} only moves lamps (red): show the sheet for one yes (--approve); the walk in lines still stands` : `; this is round ${report.round}: show it and record the yes again`}.` : "not approved yet: show the sheet, and record the yes with --approve; then let them walk it (--live) and record that yes with --approve-walk, before lighting anything.");
+  console.log(report.approved ? `approved in round ${report.approved.round}${report.approved.round === report.round ? "" : onlyDetail ? `; round ${report.round} only adds detail to it (blue): nothing to approve again, and check-scene.mjs holds the rest` : onlyLamps ? `; round ${report.round} only moves lamps (red): show the sheet for one yes (--approve); the walk in lines still stands` : `; this is round ${report.round}: show it and record the yes again`}.` : "not approved yet: show the sheet and the close-ups, and record the yes with --approve; then let them walk it (--live) and record that yes with --approve-walk, before lighting anything.");
   for (const p of report.problems) console.log(`PROBLEM ${p}`);
   process.exit(report.problems.length ? 1 : 0);
 }

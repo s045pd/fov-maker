@@ -108,10 +108,10 @@ Take the modules the place needs now. Where they asked for **the plan in 2D firs
 No light, material, weather or close detail yet. Draw it (each round also reports, before anyone sees it, what the scene check would refuse: the walk nearer than 0.8 m to a solid, a frame standing where a body cannot, anything a walker could pass through; fix those first):
 
 ```bash
-node <skill>/scripts/sketch.mjs <slug> --walk     # the sheet (plan + six frames through the scene's own lens) and the walk, in lines
+node <skill>/scripts/sketch.mjs <slug> --walk     # the sheet (plan + six frames through the scene's own lens), the close-ups and the walk, in lines
 ```
 
-Send the sheet and the walk, change the models on the notes and draw again (a new round; what changed is red), and record the yes: `sketch.mjs <slug> --approve "their words"`. A shape is cheapest to change now ([references/sketch.md](references/sketch.md)).
+Send the sheet, the close-ups (the main things one by one, close: `scene.js` `CLOSEUPS` names them; [sketch.md](references/sketch.md#close-ups)) and the walk, change the models on the notes and draw again (a new round; what changed is red), and record the yes: `sketch.mjs <slug> --approve "their words"`. A shape is cheapest to change now ([references/sketch.md](references/sketch.md)).
 
 ### 3. Let them walk it in lines (second yes)
 
