@@ -786,7 +786,9 @@ function planCamera(b, aspect) {
   // (PLACE.planTop: the plan is cut at this height, so a wood's crowns or a
   // roof over the walk do not hide what stands under them; trunks show cut)
   cam.position.set(cx, PLACE.planTop ?? 900, cz);
-  cam.up.set(0, 0, -1);
+  // turned so the walk runs up the page, as a map is held walking: the
+  // walker's left is then the page's left (a turn, never a mirror)
+  cam.up.set(0, 0, PATH.length > 1 && PATH.at(-1)[1] > PATH[0][1] ? 1 : -1);
   cam.lookAt(cx, 0, cz);
   cam.updateMatrixWorld();
   return { cam, metres: hw * 2 };
