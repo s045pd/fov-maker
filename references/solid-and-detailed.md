@@ -93,6 +93,18 @@ On the third scene's preview the first thing found wanting was the materials aga
 - **A seed per piece from `fract(sin(big))` was the same for every piece** on this renderer: every plank alike. Hash the piece's centre (`fv_hash13`).
 - **It is the expensive part.** On an Apple-silicon laptop the floor's patterns were the costliest pass (7 ms a frame at the bridge) and bark the next (3.4 ms): skip detail exactly where it has faded to nothing ([fast.md](fast.md#7-what-a-new-place-can-break)).
 
+#### What years of use look like
+
+A place built yesterday reads as a model before any single thing in it does: large smooth faces, and walls that meet the ground in a clean line. The first working city made on the kit was sent back as "all new". What changed that, judged from the walk at 5 to 30 m:
+
+- **Large features with crisp edges, not fine noise.** A first pass of soft blotches changed nothing on the walk's frames. What reads from a street's width: a band at the foot of every wall where wind-driven sand or splash has taken the finish (higher on the windward side), patches of repair in another batch's tone, a streak under every fitting and joint, one crack every couple of metres with sealant on some, a scuffed band at the height of hands and trolleys.
+- **Each make ages its own way.** Paint flakes to primer with bare steel only at the heart of a flake, and chips at edges; a cast or printed wall takes patchwork tone, spalls, cracks and patches; bare metal dulls, streaks and collects dust on what faces up.
+- **The ground meets a wall in a heap.** Dust, snow or leaves lie against the foot of what stands, deeper in its lee. A small map made once from the solids (each marks only its own neighbourhood) gives the ground's shader the heaps and their slope. Wheels sweep lanes, the wind lays tongues of dust across the paving, blocks are relaid in patches and along trenches, a few are broken.
+- **Paving and dust of one tone hide every mark.** Darken the swept paving under a lighter skin of dust, or no lane, tongue or heap shows. A block's tone varies by a few per cent within a batch (`PLACE.surface.paverTone`): at a quarter either side, blocks half a metre across read as a picture blown up too far.
+- **Close-range terms only where they resolve.** Flakes, chips and cracks are computed inside `if (fv_res(size) > 0.0)`, so a far wall pays for none of them: the scene's slowest stretch went from 17.8 to 14.8 ms a frame on a laptop.
+
+The kit's paint knows `rust` and `kind`; the rest is the scene's own GLSL, added after the kit's in the material's `onBeforeCompile` (chain the one already there, and throw when the line it hangs on is no longer in the shader, so a newer kit fails loudly instead of quietly drawing new paint).
+
 ## 3. Three habits
 
 These carried most of the realism of the first place, and each is about the place having a history.
@@ -110,7 +122,7 @@ These carried most of the realism of the first place, and each is about the plac
 - If a scene needs more than that, split big sets by area so the parts off screen are culled, before reducing detail.
 - On a phone, measure before trusting any of this ([fast.md](fast.md#6-triangles)).
 
-The page's file budget is tighter than its triangle budget: the check allows 24 files and 900 KiB unless the host names more, and the kit is 22 and about 600 KiB ([kit.md](kit.md#the-files)). Model in functions that take dimensions, not in long lists of literal coordinates.
+The page's file budget is tighter than its triangle budget: the check allows 24 files and 900 KiB unless the host names more, and the kit is 22 and about 605 KiB ([kit.md](kit.md#the-files)). Model in functions that take dimensions, not in long lists of literal coordinates.
 
 ## 5. Lettering and stripes
 

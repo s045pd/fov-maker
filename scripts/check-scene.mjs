@@ -21,7 +21,7 @@
 // picture, never the frame rate: see references/fast.md for that.
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -229,7 +229,12 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
       assert.deepEqual(s.sceneSize, s.size, "a capture draws the scene at the picture's size");
       // (the worst spot names its lamp: one standing inside a blocker sees nothing but the box's inside)
       const mw = s.shadowMapWorst;
-      assert.ok(s.shadowMapError <= 0.1, `the baked shadows are ${s.shadowMapError.toFixed(3)} m off the rule they are drawn from${mw ? `, worst for ${mw.lamp === "sun" ? "the sun" : `lamp ${mw.lamp} (LAMPS[${mw.lamp}])`} at ${mw.at.join(", ")}: is that lamp inside one of the BLOCKERS?` : ""}`);
+      // (the map holds each ceiling in 8 bits, so it is only as exact as half
+      // a step: past 51 m of maxH, which a tower that needs one forces, its own
+      // rounding is more than 0.1 m. A Mars city with a 69 m ship failed here
+      // on rounding alone, 0.132 m against a half step of 0.141)
+      const mapTol = Math.max(0.1, lay.world.shadows.maxH / 510 + 0.005);
+      assert.ok(s.shadowMapError <= mapTol, `the baked shadows are ${s.shadowMapError.toFixed(3)} m off the rule they are drawn from (${mapTol.toFixed(3)} allowed)${mw ? `, worst for ${mw.lamp === "sun" ? "the sun" : `lamp ${mw.lamp} (LAMPS[${mw.lamp}])`} at ${mw.at.join(", ")}: is that lamp inside one of the BLOCKERS?` : ""}`);
       // the lamps and the maps they are baked into
       assert.ok(s.lights >= 1 && s.lights <= 10, `${s.lights} lamps; the light list holds one to ten`);
       const { world } = lay;
@@ -328,7 +333,11 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
     //     show whichever way the wind blows; weather and grain off; the page's
     //     clock set an hour on (?t0=). Two draws of one moment are not quite
     //     alike where thin things cross the frame, so that much is taken off.
-    if (wants("sketch")) await sketchCheck();
+    // (a hardened copy has no scene.js to draw in lines: its sketch is held on the readable copy)
+    if (wants("sketch")) {
+      if (!kit && !existsSync(path.join(dir, "scene.js"))) pass("sketch", { read: "on the readable copy (this one has no scene.js to draw in lines)" });
+      else await sketchCheck();
+    }
 
     if (wants("pace")) {
       if (!lay) {

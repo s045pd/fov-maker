@@ -231,6 +231,7 @@ export function groundMaterial({ env, mirror, uniforms, fields, grain, surface =
     asphalt: [0.085, 0.085, 0.09],
     paver: [0.25, 0.245, 0.232],
     paverSize: [0.2, 0.1], // metres along a row, and across it (setts: [0.16, 0.12])
+    paverTone: 0.23, // how far a block's tone lies either side of the mean (small setts from many batches: 0.23; blocks half a metre across from one kiln: 0.05, or they read as a picture blown up too far)
     oil: 1, // how much oil has dripped on it (0: none, an old street no engine has stood in)
     gloss: 0.35, // how much of the mirror a dry ground keeps (0.35: swept concrete and asphalt; 0.05: loose cinders, which give back no streaks)
     rough: [0.86, 0.6], // the dry roughness of the concrete and of the asphalt (loose cinders: [0.96, 0.94]; at 0.6 a lamp low over the ground still draws a long streak on it)
@@ -312,7 +313,7 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   vec2 pfw = fwidth(pq) * uFoot;
   float pfade = clamp((0.12 - max(pfw.x, pfw.y)) / 0.07, 0.0, 1.0);
   float pjoint = (1.0 - smoothstep(0.003, 0.008, pj)) * pfade;
-  float ptone = mix(1.0, mix(0.72, 1.18, fv_hash12(pc)), pfade);
+  float ptone = mix(1.0, mix(${(0.95 - look.paverTone).toFixed(3)}, ${(0.95 + look.paverTone).toFixed(3)}, fv_hash12(pc)), pfade);
   vec3 paver = ${v3(look.paver)} * ptone * mix(0.8, 1.12, grain);
   paver *= 1.0 - pjoint * 0.45;
   col = mix(col, paver, pav);
