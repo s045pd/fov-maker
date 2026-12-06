@@ -288,6 +288,52 @@ float fv_density(vec3 p, float t) {
   return dens * mix(0.25, 1.0, smoothstep(0.5, 4.5, t));
 }`,
   },
+  /** Dust or sand blown through dry air (a dust storm on a plain, in a
+   *  desert town, on Mars): gust fronts tens of metres apart racing downwind
+   *  with thin air between them, so the far end of a street comes and goes;
+   *  streamers drawn out along the wind; sheets a few metres long going past
+   *  the camera; and the sand itself hopping in ribbons within a hand or two
+   *  of the ground. It thins above the roofs: left thick up there, every
+   *  bright lamp veils the whole sky. At night all of it is seen only in the
+   *  lamps' cones and against their pools. Use a WEATHER.air around 0.0009
+   *  with a wind of 14 m/s, and WEATHER.ash about 0.3 for the grains that go
+   *  past the lens. */
+  dust: {
+    g: 0.72,
+    halo: 0.0009,
+    glsl: /* glsl */ `
+float fv_density(vec3 p, float t) {
+  float y = max(p.y, 0.0);
+  // the wind's frame: a along it, c across it (uWindV is three quarters of the wind)
+  vec2 wd = normalize(uWindV.xz + vec2(1e-4, 0.0));
+  float ws = length(uWindV) / 0.75;
+  float a = dot(p.xz, wd) - ws * uTime, c = dot(p.xz, vec2(-wd.y, wd.x));
+  // most of what the wind lifts stays below the roofs
+  float prof = 0.3 + 0.7 * exp(-y / 7.0);
+  // gust fronts, racing downwind a little faster than the mean
+  vec3 q = vec3(a - ws * uTime * 0.25, y * 1.6, c) * vec3(0.022, 0.03, 0.028);
+  float banks = fv_vnoise(q) * 0.62 + fv_vnoise(q * 2.4 + 7.0) * 0.38;
+  float dens = uDensity * prof * (0.25 + 2.1 * smoothstep(0.36, 0.8, banks));
+  // streamers along the wind, near the camera only (see the blizzard)
+  if (t < 45.0) {
+    float st = fv_vnoise(vec3(a * 0.07, y * 0.45, c * 0.42));
+    dens *= 0.55 + 1.05 * smoothstep(0.38, 0.8, st) * (1.0 - smoothstep(30.0, 45.0, t));
+  }
+  // within a few metres, sheets going past
+  float near = smoothstep(1.0, 4.0, t);
+  if (t < 14.0) {
+    float sh = fv_vnoise(vec3(a * 0.33, y * 1.7, c * 1.5)) * 0.65 + fv_vnoise(vec3(a * 0.8, y * 4.0, c * 3.1) + 3.0) * 0.35;
+    dens *= mix(1.0, 0.3 + 2.0 * smoothstep(0.42, 0.82, sh), (1.0 - smoothstep(8.0, 14.0, t)) * near);
+  }
+  // the sand that hops, in ribbons along the wind
+  float low = exp(-y / 0.2);
+  if (low > 0.01 && t < 45.0) {
+    float rib = smoothstep(0.3, 0.8, fv_vnoise(vec3(a * 0.2, y * 2.2, c * 1.25)));
+    dens += uDensity * (0.8 + 7.0 * rib) * low * (1.0 - smoothstep(30.0, 45.0, t)) * near;
+  }
+  return dens * mix(0.3, 1.0, smoothstep(0.5, 4.5, t));
+}`,
+  },
   /** A damp, still night or dusty indoor air: slow banks that thin with
    *  height. Use a WEATHER.air around 0.0012. */
   haze: {

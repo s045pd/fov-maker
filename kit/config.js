@@ -75,14 +75,14 @@ export const WEATHER = {
   wet: 0.9, // how wet the ground is (it can be soaked with no rain falling)
   wind: [0.34, 0.94], // which way the wind blows, as (x, z)
   windSpeed: 9, // metres a second at chest height
-  gusts: 0.35, // 0..1: how hard the wind shoves the camera about
+  gusts: 0.35, // 0..1: how hard the wind gusts: its sound, how it shoves the camera about, and how it drives the rain and the ground's ripples. Or one each, { sound, shake, drive }: in air a hundredth as dense as ours a storm is seen and neither heard nor felt ({ sound: 0, shake: 0, drive: 1 })
   lightning: 0, // seconds between strikes on average (0: none)
   lensWater: 0.8, // water on the lens dome (0: dry)
   lensSnow: 1, // by day in snow: snow packed onto the dome's cold windward rim, beads frozen white near it (0: none)
   air: 0.0045, // how much the air scatters, per metre (0.0045: heavy rain; 0.0012: a damp night)
   snow: 0, // blowing snow, by day only (DAY below): 1 is a full blizzard at chest height
   airNear: 0, // by day: metres over which the air's haze comes in. The flakes nearer than that are drawn one by one, and counted in the haze too they grey everything within reach (a whiteout: 6)
-  ash: 0, // on a dry night by a great fire: ash drifting down through the air, seen where a lamp or a glowing river lights it (1: a steady fall under a smoking mountain). Embers off the fires are the scene's (buildPlace returns embers)
+  ash: 0, // on a dry night by a great fire: ash drifting down through the air, seen where a lamp or a glowing river lights it (1: a steady fall under a smoking mountain). Embers off the fires are the scene's (buildPlace returns embers). In a strong wind the same grains run past nearly level: sand in a dust storm (about 0.3, with MEDIA.dust as the place's medium)
 };
 
 // Daylight: null for a night place, the kit's sample. For a place under an

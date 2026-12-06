@@ -6,11 +6,25 @@
 //
 //   node <skill>/scripts/lookdev.mjs <slug | kit> [--brief "<the camera, the place, the hour, the weather>"]
 //        [--out <dir>] [--round <n>] [--shots 1,4] [--size 960x540] [--query "air=haze"] [--root <asset root>]
-//        [--more "<their words>"]
+//        [--more "<their words>"] [--walk <frames>]
+//   node <skill>/scripts/lookdev.mjs <slug | kit> --clip <from>-<to> [--fps 24] [--size 854x480] [--query ...]
 //
 // The brief agreed how many rounds to go (config.js ASKED.rounds, about ten):
 // past that count a round is not rendered until whoever wants the scene says
 // to go on, and --more records their words in the round.
+//
+// A round also walks the walk: twelve frames (--walk <frames>; 0 for none)
+// from the walker's own eye, evenly along the whole path, on walk.jpg. The
+// six frames are chosen places; a visitor sees everything between them (the
+// dark stretch between two lamps where the exposure opens up, a flame from
+// close by, a strip of light that runs on past its wall). Look at walk.jpg
+// before the sheet, and at the whole of each frame, not only at what the
+// round changed.
+//
+// --clip renders no round: it writes the walker's view from one second of the
+// walk to another as frames, and as an mp4 where ffmpeg is installed. What
+// only shows when it moves (blown dust, rain, a flame, a flag) is judged
+// there, not on a still.
 //
 // Writes <out>/rNN/shot-N.png, sheet.jpg, critic-prompt.md and round.json,
 // and for a scene with a line sketch, over-N.png and over-sheet.jpg: the
@@ -23,6 +37,7 @@
 // the scene and owes nothing to the frame before it, so a round repeats
 // exactly. On a browser that draws on the CPU (the cloud container) a frame
 // takes 15 to 20 seconds and a round of six about two minutes.
+import { spawnSync } from "node:child_process";
 import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -32,12 +47,41 @@ import { overlay, sketchFile } from "./sketch.mjs";
 const { flags, rest } = args();
 const slug = rest[0];
 if (!slug) {
-  console.error('usage: lookdev.mjs <slug | kit> [--brief "..."] [--out dir] [--round n] [--shots 1,4] [--size 960x540] [--query "k=v&k=v"] [--root dir] [--more "their words"]');
+  console.error('usage: lookdev.mjs <slug | kit> [--brief "..."] [--out dir] [--round n] [--shots 1,4] [--size 960x540] [--query "k=v&k=v"] [--root dir] [--more "their words"] [--walk frames] | --clip from-to [--fps 24]');
   process.exit(2);
 }
-const [W, H] = String(flags.size ?? "960x540").split("x").map(Number);
+const [W, H] = String(flags.size ?? (flags.clip ? "854x480" : "960x540")).split("x").map(Number);
 const base = flags.out ? path.resolve(flags.out) : process.env.FOV_OUT ? path.join(path.resolve(process.env.FOV_OUT), slug, "lookdev") : path.join(tmpdir(), "fov-maker", slug, "lookdev");
 mkdirSync(base, { recursive: true });
+if (flags.clip) {
+  const [from, to] = String(flags.clip).split("-").map(Number), fps = Number(flags.fps ?? 24);
+  if (!(to > from) || !(fps > 0)) {
+    console.error("--clip takes the seconds of the walk it runs from and to, as 87-90");
+    process.exit(2);
+  }
+  const out = path.join(base, "clips", `clip-${from}-${to}`);
+  mkdirSync(out, { recursive: true });
+  const { server, url } = await serve(slug, flags.root);
+  const browser = await launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+    await load(page, url(`?capture=1${flags.query ? "&" + flags.query : ""}`));
+    // (half a second before it starts, for the exposure to settle)
+    const n = Math.round((to - from) * fps);
+    for (let i = -Math.ceil(fps / 2); i < n; i++) {
+      await seek(page, from + i / fps);
+      if (i >= 0) await page.screenshot({ path: path.join(out, `f-${String(i).padStart(4, "0")}.png`) });
+    }
+    console.log(`${n} frames: ${out}`);
+  } finally {
+    await browser.close();
+    await server.close();
+  }
+  const mp4 = `${out}.mp4`;
+  const made = spawnSync("ffmpeg", ["-y", "-loglevel", "error", "-framerate", String(fps), "-i", path.join(out, "f-%04d.png"), "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "18", mp4]);
+  console.log(made.error?.code === "ENOENT" ? "ffmpeg is not installed: the frames are the clip" : made.status === 0 ? `clip: ${mp4}` : `ffmpeg: ${String(made.stderr).trim().slice(0, 300)}`);
+  process.exit(made.status === 0 || made.error?.code === "ENOENT" ? 0 : 1);
+}
 const taken = readdirSync(base).map((n) => /^r(\d+)$/.exec(n)?.[1]).filter(Boolean).map(Number);
 const round = flags.round !== undefined ? Number(flags.round) : Math.max(0, ...taken) + 1;
 const dir = path.join(base, `r${String(round).padStart(2, "0")}`);
@@ -99,6 +143,36 @@ try {
   const sheet = path.join(dir, "sheet.jpg");
   await sharp({ create: { width: gap + cols * (tw + gap), height: gap + rows * (th + gap), channels: 3, background: "#101010" } }).composite(tiles).jpeg({ quality: 88 }).toFile(sheet);
   report.sheet = sheet;
+
+  // the walk, from the walker's own eye: a whole round walks all of it, a
+  // round of chosen shots only when asked
+  const walkN = flags.walk !== undefined ? Math.max(0, Math.round(Number(flags.walk)) || 0) : flags.shots ? 0 : 12;
+  if (walkN > 0) {
+    const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1 });
+    page.on("pageerror", (e) => problems.push(`walk page: ${e.message}`));
+    await load(page, url(`?capture=1${flags.query ? "&" + flags.query : ""}`));
+    const every = facts.layout.duration / walkN, frames = [];
+    for (let k = 0; k < walkN; k++) {
+      const t = Number(((k + 0.5) * every).toFixed(1));
+      await seek(page, t - 1);
+      await seek(page, t);
+      const file = path.join(dir, `walk-${String(Math.round(t)).padStart(3, "0")}.png`);
+      await page.screenshot({ path: file });
+      frames.push({ t, file });
+    }
+    await page.close();
+    const wc = Math.min(4, walkN), ww = 480, wh = Math.round((ww * H) / W);
+    const mark = (t) => Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${ww}" height="28"><rect width="${ww}" height="28" fill="rgba(0,0,0,0.55)"/><text x="10" y="20" font-family="sans-serif" font-size="16" font-weight="700" fill="#fff">${t} s</text></svg>`);
+    const wt = [];
+    for (const [i, f] of frames.entries()) {
+      const left = gap + (i % wc) * (ww + gap), top = gap + Math.floor(i / wc) * (wh + gap);
+      wt.push({ input: await sharp(f.file).resize(ww, wh).toBuffer(), left, top }, { input: mark(f.t), left, top });
+    }
+    const walkSheet = path.join(dir, "walk.jpg");
+    await sharp({ create: { width: gap + wc * (ww + gap), height: gap + Math.ceil(walkN / wc) * (wh + gap), channels: 3, background: "#101010" } }).composite(wt).jpeg({ quality: 88 }).toFile(walkSheet);
+    report.walk = { sheet: walkSheet, frames };
+    console.log(`the walk, ${walkN} frames from the walker's eye (look at this first): ${walkSheet}`);
+  }
 
   const brief = flags.brief ?? "<the camera>, at <the place, the hour, the weather, what stands there>";
   writeFileSync(

@@ -36,6 +36,12 @@ const rgb = (c) => (c.isColor ? c.clone() : new THREE.Color(c[0], c[1], c[2]));
  *              fire basket; 0.1: a forge's bed of coals under a blast). The
  *              light baked into the air keeps the mean: a flicker shows on
  *              what it lights and in its glare
+ *   air        0..1: what its light counts for in the air (default 1). A
+ *              lamp that stands for a fire or an engine lights its own gas
+ *              and what stands near; in thick air its full strength would
+ *              veil the whole sky over the place
+ *   glare      false: no glow drawn at its head. For a lamp that stands for
+ *              something with a shape of its own (a flame, a plume, a screen)
  *   mount      how far from the lamp its own fitting and support reach, in
  *              metres: nothing nearer casts a real shadow. The lamp is a
  *              point, and a point inside a pole's column or tight against a
@@ -62,7 +68,7 @@ export function lightList(lamps) {
     if (throwKind === "pools" && Math.hypot(aim.x - pos.x, aim.z - pos.z) > 0.02 * Math.abs(aim.y - pos.y)) throw new Error('a "pools" head points straight down');
     const mount = Math.max(0.3, l.mount ?? pos.y * (throwKind === "pools" ? 0.5 : 0.1));
     if (l.move && throwKind === "pools") throw new Error('a lamp that moves is a "cone" or a "beam"');
-    return { pos, aim, color: rgb(l.color), cd: l.cd, angle: l.angle ?? 1.0, penumbra: l.penumbra ?? 0.6, head: l.head ?? 0.5, throw: throwKind, mount, flicker: Math.max(0, Math.min(1, l.flicker ?? 0)), move: typeof l.move === "function" ? l.move : null };
+    return { pos, aim, color: rgb(l.color), cd: l.cd, angle: l.angle ?? 1.0, penumbra: l.penumbra ?? 0.6, head: l.head ?? 0.5, throw: throwKind, mount, flicker: Math.max(0, Math.min(1, l.flicker ?? 0)), move: typeof l.move === "function" ? l.move : null, air: Math.max(0, Math.min(1, l.air ?? 1)), glare: l.glare !== false };
   }).map((info, i, all) => {
     if (info.move && all.slice(0, i).filter((o) => o.move).length >= MOVERS) throw new Error(`at most ${MOVERS} lamps move`);
     return info;
@@ -368,7 +374,7 @@ export function buildGlare({ scene, lightU, list, tFvAir, uFvProjInv = { value: 
   const ix = new Float32Array(count * 2);
   for (let i = 0; i < count; i++) {
     ix[i * 2] = i;
-    ix[i * 2 + 1] = list[i].head * 1.6; // the glow's size, from the head's
+    ix[i * 2 + 1] = list[i].glare === false ? -1 : list[i].head * 1.6; // the glow's size, from the head's (under 0: none)
   }
   geo.setAttribute("aLight", new THREE.InstancedBufferAttribute(ix, 2));
   geo.instanceCount = count;
@@ -382,6 +388,12 @@ uniform float uGain;
 varying vec2 vQ; varying vec3 vC;
 void main() {
   int i = int(aLight.x + 0.5);
+  vQ = vec2(0.0);
+  vC = vec3(0.0);
+  if (aLight.y < 0.0) {
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   vec3 c = uLPos[i];
   vec3 d = c - cameraPosition;
   // never smaller than a few pixels: a glow under a pixel wide would flash

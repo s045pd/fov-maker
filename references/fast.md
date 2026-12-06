@@ -175,6 +175,9 @@ The kit is fast for the place it was cut from. These are the ways a different pl
 - The page must be reachable from the target machine: a preview address (a host that sells its source puts only a hardened build there).
 - **Hold the size while timing.** `seek(t)` hands its time step to the resolution governor: stepping 1/30 s reads as late frames and the scene shrinks to half within about 120 frames, after which the frame looks wonderfully cheap. Time at `?capture=1&taa=1` or with `?scale=1`, and read `study().size` and `sceneSize` after the run.
 - Compare interleaved (A, B, A, B). The laptop drifts by 1 to 2 ms within a minute.
+- **Do not `await` a `seek()` there.** In a hidden pane the promise waits on a throttled timer, about a second a frame. Call `seek()` in a plain loop and read one pixel back at the end (section 1).
+- **Two builds that both time at 16.6 to 16.7 ms are capped at sixty**, not equal. Time them on a larger picture, or in the top page instead of a frame inside it.
+- **To look, not time:** the pane's screenshot is far smaller than the picture (800 × 600 of 2048 × 1536 on one laptop), and a wall's surface cannot be judged from it. Lay a canvas the screenshot's size over the page (`position: fixed`, `100vw` by `100vh`), `drawImage` onto it the region of the scene's canvas to be judged, pixel for pixel, and screenshot that. Remove it afterwards.
 - Measure a first visit as well as a second (`?cold=word`).
 
 ### Frames from the target GPU

@@ -74,7 +74,7 @@ export function emit(scene, P, mats) {
     const m = (out[name] = new THREE.Mesh(g, mat));
     m.castShadow = m.receiveShadow = !lit;
     scene.add(m);
-    if (lit && scene.userData.glow) addGlow(scene.userData.glow, litParts(g), mat.userData);
+    if (lit && scene.userData.glow) addGlow(scene.userData.glow, litParts(g), mat.userData, m);
   }
   return out;
 }
@@ -536,7 +536,9 @@ export function withHeadset(s, uniforms) {
 //   running take its patch and its glow off the picture at once.
 //
 // Large lit parts (a window seen close) are drawn in the scene and glow from
-// their own pixels, and the two fade into each other by size (uLitSplit).
+// their own pixels, and the two fade into each other by size (uLitSplit). So
+// are parts long on the picture, however thin (fv_long): a strip of light
+// under a sign, a tube along a ceiling.
 // The ground's mirror is drawn once and blurred, so it takes every part as
 // geometry, stretched to at least uLitMin pixels and dimmed by as much.
 
@@ -566,6 +568,14 @@ FvPart fv_part(mat4 mv, vec4 mc, vec2 target) {
 float fv_faces(vec3 centre) {
   if (dot(aN, aN) < 0.5) return 1.0;
   return smoothstep(0.0, 0.08, dot(normalize(mat3(modelMatrix) * aN), normalize(cameraPosition - centre)));
+}
+// How long the part is as the camera sees it, 0 to 1 between about 10 and 17
+// degrees. A patch is laid out from the part's middle at the middle's scale,
+// with nothing in front of it but what hides the middle: right for a lamp,
+// but a strip of light metres long seen on the slant would run on past its
+// own far end and over whatever stands before it. A long part stays geometry.
+float fv_long(FvPart p, vec2 target) {
+  return smoothstep(0.18, 0.3, p.w1 / (projectionMatrix[1][1] * 0.5 * target.y));
 }`;
 // the part's sixteen slots in the table. x: how much of it shows: their
 // average, which is exactly steady while the camera is. Once the camera
@@ -617,13 +627,16 @@ void main() {
     FvPart p = fv_part(mv, mc, uTarget);
     // where small parts are patches on the picture (uLitPatches), the
     // geometry gives way to them by size
-    float take = uLitPatches * (1.0 - smoothstep(uLitSplit.x, uLitSplit.y, p.w2));
+    float lng = fv_long(p, uTarget);
+    float take = uLitPatches * (1.0 - smoothstep(uLitSplit.x, uLitSplit.y, p.w2)) * (1.0 - lng);
     if (take >= 1.0) {
       gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
       return;
     }
     float g1 = max(1.0, uLitMin / (p.w1 + 1e-4));
-    float g2 = max(1.0, uLitMin / (p.w2 + 1e-4));
+    // (a long part that keeps its geometry is a line never under two pixels
+    // wide, dimmed by as much: thinner, it would come and go between them)
+    float g2 = max(1.0, max(uLitMin, 2.0 * uLitPatches * lng) / (p.w2 + 1e-4));
     vec4 cc = projectionMatrix * mc;
     vec2 o = (clip.xy / clip.w - cc.xy / cc.w) * 0.5 * uTarget;
     o = p.v1 * dot(o, p.v1) * g1 + p.v2 * dot(o, p.v2) * g2;
@@ -689,7 +702,7 @@ void main() {
   if (mc.z > -0.5) return;
   FvPart p = fv_part(mv, mc, uGlowRes);
   // (the glow's pixels are two of the scene's)
-  float take = 1.0 - smoothstep(uLitSplit.x, uLitSplit.y, 2.0 * p.w2);
+  float take = (1.0 - smoothstep(uLitSplit.x, uLitSplit.y, 2.0 * p.w2)) * (1.0 - fv_long(p, uGlowRes));
   float lit = take * fv_faces((modelMatrix * vec4(aC, 1.0)).xyz);
   if (lit <= 0.0) return;
   vec2 seen = fv_litShows();
@@ -768,7 +781,7 @@ void main() {
   vec4 mc = viewMatrix * wc;
   if (mc.z > -0.5) return;
   FvPart p = fv_part(mv, mc, uTarget);
-  float lit = (1.0 - smoothstep(uLitSplit.x, uLitSplit.y, p.w2)) * fv_faces(wc.xyz);
+  float lit = (1.0 - smoothstep(uLitSplit.x, uLitSplit.y, p.w2)) * (1.0 - fv_long(p, uTarget)) * fv_faces(wc.xyz);
   if (lit <= 0.0) return;
   vec4 cc = projectionMatrix * mc;
   vec2 su = cc.xy / cc.w * 0.5 + 0.5;
@@ -909,7 +922,7 @@ void main() {
 /** glow: { spots, cores, watch: scenes; parts: how many so far }. Adds a
  *  bucket's parts to all three: a quad each for its soft spot and for its
  *  patch on the picture, a point each for its watch. */
-function addGlow(glow, parts, { glow: spotMaterial, core, watch }) {
+function addGlow(glow, parts, { glow: spotMaterial, core, watch }, mesh = null) {
   const ids = Float32Array.from({ length: parts.count }, (_, i) => glow.parts + i);
   glow.parts += parts.count;
   const quad = new THREE.PlaneGeometry(1, 1);
@@ -922,6 +935,7 @@ function addGlow(glow, parts, { glow: spotMaterial, core, watch }) {
   for (const [list, material] of [[glow.spots, spotMaterial], [glow.cores, core]]) {
     const quads = new THREE.Mesh(g, material);
     quads.frustumCulled = false;
+    quads.userData.of = mesh;
     list.add(quads);
   }
   const pg = new THREE.BufferGeometry();
@@ -930,7 +944,28 @@ function addGlow(glow, parts, { glow: spotMaterial, core, watch }) {
   pg.setAttribute("aId", new THREE.BufferAttribute(ids, 1));
   const points = new THREE.Points(pg, watch);
   points.frustumCulled = false;
+  points.userData.of = mesh;
   glow.watch.add(points);
+}
+/** Every frame, before anything is drawn: each lit bucket's spots, patches
+ *  and watch stand where its mesh stands now and show only while it does.
+ *  They are drawn in scenes of their own, so a lamp on a vehicle, or on
+ *  anything a scene moves, turns or hides, would otherwise leave its light
+ *  behind where it was built. */
+export function placeGlow(glow) {
+  for (const list of [glow.spots, glow.cores, glow.watch]) {
+    for (const o of list.children) {
+      const m = o.userData.of;
+      if (!m) continue;
+      m.updateWorldMatrix(true, false);
+      let shown = true;
+      for (let p = m; p && shown; p = p.parent) shown = p.visible;
+      o.visible = shown;
+      o.matrixAutoUpdate = false;
+      o.matrix.copy(m.matrixWorld);
+      o.matrixWorldNeedsUpdate = true;
+    }
+  }
 }
 /** The direction a flat part lights: its thin way, pointing down. Null for a
  *  part that is not flat, or stands upright (a window is lit from both sides

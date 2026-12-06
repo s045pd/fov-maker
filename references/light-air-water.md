@@ -12,7 +12,7 @@ The kit does all of this from one lamp list. This file says how, what a new plac
 2. [What each fitting throws](#2-what-each-fitting-throws)
 3. [Shadows, baked once, and the 2.5D rule](#3-shadows-baked-once-and-the-25d-rule)
 4. [Lit glass: what a lamp looks like](#4-lit-glass-what-a-lamp-looks-like)
-5. [Light in the air](#5-light-in-the-air)
+5. [Light in the air](#5-light-in-the-air) and [flames, plumes and steam](#5b-flames-plumes-and-steam)
 6. [Rain that shows only where it is lit](#6-rain-that-shows-only-where-it-is-lit)
 7. [Wet ground](#7-wet-ground)
 8. [The sky and the little light from everywhere](#8-the-sky-and-the-little-light-from-everywhere)
@@ -40,6 +40,10 @@ Rough working figures for choosing a first value. They are planning numbers, not
 | Petrol forecourt under its canopy, a shop's spill onto the pavement | 100 to 300 |
 
 What sells the picture is the **ratio between the pools and the gaps**. A real yard is bright under a head and close to black forty metres on. An even wash reads as a game level however many lux it is.
+
+**The gaps set the exposure for everything that glows.** The camera's exposure lags and opens up in the dark between two pools, and whatever is lit glass there (windows, a glazed dome, a sign, a grow lamp) is then stops over and burns to white holes, with its colour thrown over half the street. A walk of 125 m under three lamps did exactly that, and none of the six frames stood in a gap. The cure was lamps every 20 to 25 m at a lower strength, so the walk is never far from a pool's edge; dimmer glass only moved the problem. Judge it on `walk.jpg` ([lookdev.md](lookdev.md#2-render-a-round)).
+
+**A lamp that stands for a thing with a shape** (a fire, an engine's plume, a furnace mouth) is there to light what is near that thing, no more. Give it the candela that does that and stop: an engine lamp of 1.2 million candela lit a whole town flat, and 50,000 lit the pad and the tower beside it. Switch its glare off (`glare: false`, or a white ball hangs where the flame is) and, in thick air, give it a share in the air below 1 (`air: 0.3`, or it veils the sky over the whole place) ([kit.md](kit.md#lamps-lightsjs)).
 
 Lamp colours used so far, linear RGB: warm white LED `[1.0, 0.84, 0.68]`, high-pressure sodium `[1.0, 0.42, 0.1]`, metal halide `[0.82, 0.9, 1.0]`, a fluorescent tube `[0.75, 0.95, 1.0]`, a tungsten-lit window `[1.0, 0.62, 0.3]`, a red marker `[1.0, 0.04, 0.02]`. Two colours of lamp in one frame is what makes the shadows drift in colour on a real camera; a place lit in one colour looks flatter.
 
@@ -91,7 +95,9 @@ The lens you see and the light it throws are two separate things. The light is a
 
 - Model the fitting the way it is built: a head on a pole is a cross arm and four rectangular floods with visors, not a glowing ball. "Lamps are dots or rings" was an early giveaway.
 - Keep each piece of glass a separate part (a box that shares no corner with its housing). The kit finds parts by shared corners and treats each as one small light.
-- `strength` is how far past white the glass is: thousands for a flood lens you cannot look at, tens for a lit window, hundreds for a marker lamp.
+- `strength` is how far past white the glass is: thousands for a flood lens you cannot look at, tens for a lit window, hundreds for a marker lamp. Figures that held: a far window 2 to 5, a window walked past 3, a screen or a status light 20 to 60, a strip of light seen bare about 60, a bollard or marker 300 to 400, a street lamp's head 1,800, a flood's lens 5,000 to 9,000.
+- **A strip of light is a line, not a lamp.** A strip under a sign given a lamp head's 1,800 burned out into a white rod as thick as a handrail and lit nothing, because it is no lamp. At 60, 3 cm tall under a small hood, it is a line of light. A part long on the picture keeps its own geometry however thin it is (a patch laid out from its middle would run on past its far end and over whatever stands in front), at least two pixels wide and dimmed by as much.
+- **Lit glass is a lamp's lens**: flat, one colour, shining one way. The panes of a glazed dome, a flame or a cloud of lit dust are not lit glass (section 5b). Lit glass on something that moves goes with it, and hides when its mesh is hidden.
 - In a street of lit windows a visitor walks past at arm's length, tens is too much: at the exposure the lanterns set, every pane burnt to a white hole and the glazing bars went with it. The walled capital's windows (candlelight within) sit at 3, and its oil lanterns' flames at 420.
 - A big window lit faintly from inside (a church's great window at night, a few vigil lamps behind it) is one sheet of lit glass behind the tracery and the leading, at well under 1 (the capital's is 0.2), so the stone and the lead read dark against it. Several hundred bright specks scattered over the window were tried first and read as sparkle, not glass.
 - Glass smaller than a few pixels is drawn as a patch on the picture, with its glow and its streak on the wet ground steady however the camera moves. That is automatic, and it is the only way a far row of lamps holds still ([camera-body.md](camera-body.md#three-things-stay-out-of-the-build-up)).
@@ -106,10 +112,25 @@ What fills the air is `PLACE.medium`, one of `MEDIA` in `air.js` or your own:
 
 - `MEDIA.rain`: sheets blown through the lamps by the wind, curtains streaked along the rain's fall, mist along the ground and spray torn off roofs. Use `WEATHER.air` about 0.0045.
 - `MEDIA.haze`: slow banks that thin with height, for a damp still night. Use `WEATHER.air` about 0.0012.
+- `MEDIA.dust`: dust or sand in dry air. Gust fronts tens of metres apart with thin air between them, streamers along the wind, sheets going past the camera, sand hopping in ribbons a hand above the ground, and all of it thinning above the roofs. Use `WEATHER.air` about 0.0009 with a wind of 14 m/s, and `WEATHER.ash` about 0.3 for the grains that run past the lens. Where the air is too thin to carry a sound or push a walker (Mars), set `WEATHER.gusts` to `{ sound: 0, shake: 0, drive: 1 }`.
 - `withSpindrift(MEDIA.blizzard)`: the blizzard, plus snow riding over and torn off the tops of what stands and the drifts' crests (`PLACE.mounds`). It shows against what is darker than the air (a vehicle's lee face, a red wall), not against white sky; check it with a difference image of the same frame with and without, because by eye it hides.
 - Your own: `{ g, halo, glsl, uniforms }` where `glsl` defines `float fv_density(vec3 p, float t)` and `uniforms` (optional) are handed to the march. `g` is how forward the scattering is (0.55 for rain), `halo` the strength of the glow drawn in closed form round each lamp head. Steam from a vent, dust in a shed, smoke, sea fret and snow are each a density function: where it is thick, how it moves.
 
 The glow right round a lamp head is too small for sixteen steps to catch at a distance, so it is added in closed form along the sight line. That glow, and the star and the glare the lens adds, are what make a lamp read as a light in wet air and not a white dot.
+
+**More air, more veil.** After any change that thickens the air, look at the place's brightest moment (a flood seen head on, an engine burning): one bright lamp in thicker air lays a veil of its colour over the whole sky. Thin the medium with height, or give that lamp a smaller share (`air`).
+
+Weather that is all movement cannot be judged on a still. `lookdev.mjs <slug> --clip 87-90` writes three seconds of the walk as frames and, where ffmpeg is installed, an mp4.
+
+## 5b. Flames, plumes and steam
+
+A body of glowing gas is a volume the scene marches itself (an additive `ShaderMaterial` on a box round it, `depthWrite: false`, marked `userData.moves` and `passable`, with `VR_ADD` for a headset). The kit has no ready one. Three ways it went wrong on the first, an engine's plume:
+
+- **Over the camera's white it is a white rod.** Anything past `BODY.white` at the exposure the place sets has no shape and no colour left. Keep the envelope under white and let only the core of each jet pass it.
+- **An even faint glow gets a hard edge.** The tone curve crushes a weak, uniform glow into a tube with a rim, or a searchlight's beam. Let the density fall away to nothing over a wide margin, and never be even.
+- **Without lumps that travel it is a light, not a gas.** Carry the noise along the flow at the gas's speed, break the end up, and give a jet its structure (an engine at sea level shows a row of bright knots; a fire licks and sheds).
+
+Take the colour from what burns, in linear light: methane and oxygen burn blue-violet, kerosene orange-white, hydrogen close to invisible. The lamp that stands for the flame follows the rule in section 1.
 
 ## 6. Rain that shows only where it is lit
 

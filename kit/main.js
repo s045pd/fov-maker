@@ -22,7 +22,7 @@ import { buildHeightmap, buildFlowMap, bakeShadowMaps, bakeCanopy, SM, HM, FIELD
 import { shadowCeiling, fieldCeiling, lensFill, PICTURE } from "./engine.js";
 import { attachVr } from "./vr.js";
 import { RIVER, buildRiver, riverSolids, withRiverMist } from "./river.js";
-import { withHeadset } from "./materials.js";
+import { placeGlow, withHeadset } from "./materials.js";
 
 const params = new URLSearchParams(location.search);
 // lookdev only: ?dbg=raw skips the camera body; ?dbg=day also swaps the night
@@ -125,11 +125,14 @@ let lensWet = WEATHER.lensWater;
 const NO_AIR = DAY ? new THREE.DataTexture(new Float32Array([...DAY_AIR, WEATHER.air * 0.9]), 1, 1, THREE.RGBAFormat, THREE.FloatType) : new THREE.DataTexture(new Uint8Array([0, 0, 0, 255]), 1, 1);
 NO_AIR.needsUpdate = true;
 const windDir = new THREE.Vector2(WEATHER.wind[0], WEATHER.wind[1]).normalize();
+// what the wind's gusts do: one figure for all three, or one each (in air a
+// hundredth as dense as ours a storm is seen, not heard, and pushes nobody)
+const GUSTS = typeof WEATHER.gusts === "object" ? { sound: 0, shake: 0, drive: 0, ...WEATHER.gusts } : { sound: WEATHER.gusts, shake: WEATHER.gusts, drive: WEATHER.gusts };
 const uniforms = {
   uTime: { value: 0 },
   uWet: { value: WEATHER.wet },
   uRain: { value: WEATHER.rain },
-  uWind: { value: windDir.clone().multiplyScalar(0.6 + WEATHER.gusts) },
+  uWind: { value: windDir.clone().multiplyScalar(0.6 + GUSTS.drive) },
   uWindV: { value: new THREE.Vector3(windDir.x, 0, windDir.y).multiplyScalar(WEATHER.windSpeed * 0.75) },
   uFlash: { value: 0 },
   uFlashDir: { value: new THREE.Vector3(0, 0.5, -1).normalize() },
@@ -334,15 +337,16 @@ async function build() {
   }
   // the light baked into the air holds still: a lamp that moves is left out
   // of it (its beam is marched as the picture is drawn) by holding it dark
+  // (every lamp is baked at its share in the air, lights.js `air`)
   const movers = list.map((l, i) => (l.move ? i : -1)).filter((i) => i >= 0);
-  const lit = movers.map((i) => lightU.uLCol.value[i]?.clone());
-  for (const i of movers) lightU.uLCol.value[i]?.set(0, 0, 0);
+  const lit = list.map((l, i) => lightU.uLCol.value[i]?.clone());
+  list.forEach((l, i) => lightU.uLCol.value[i]?.multiplyScalar(l.move ? 0 : l.air));
   const air = bakeAirLight({ renderer, lightU, uniforms, quality });
-  movers.forEach((i, k) => lit[k] && lightU.uLCol.value[i].copy(lit[k]));
+  list.forEach((l, i) => lit[i] && lightU.uLCol.value[i].copy(lit[i]));
   uniforms.uMvN.value = movers.length;
   movers.forEach((i, k) => {
     const l = list[i];
-    uniforms.uMvI.value[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.cd);
+    uniforms.uMvI.value[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.cd * l.air);
     uniforms.uMvCone.value[k].set(Math.cos(l.angle), Math.cos(l.angle * (1 - l.penumbra)));
   });
   buildGlare({ scene, lightU, list, tFvAir: uniforms.tFvAir, uFvProjInv: uniforms.uFvProjInv });
@@ -378,7 +382,7 @@ async function build() {
   if (medium.uniforms?.tFlow) medium.uniforms.tFlow.value = buildFlowMap(BLOCKERS, PLACE.mounds ?? []);
   const post = createPost({ renderer, quality, uniforms, lightU, air, glow, medium, movers: place.movers });
   mark("weather and camera");
-  const player = createPlayer({ camera, canvas, colliders: place.solids, path: PATH, shots: SHOTS, gusts: WEATHER.gusts, calm: reducedMotion && !captureMode, push: place.push, onEngage: padEngaged, heightAt: place.heightAt });
+  const player = createPlayer({ camera, canvas, colliders: place.solids, path: PATH, shots: SHOTS, gusts: GUSTS.shake, calm: reducedMotion && !captureMode, push: place.push, onEngage: padEngaged, heightAt: place.heightAt });
   if (shotParam !== null) player.setShot(shotParam);
   // lookdev only: ?shot=1&cam=x,y,z,lx,ly,lz frames any spot
   if (shotParam !== null && params.has("cam")) {
@@ -386,7 +390,7 @@ async function build() {
     if (c.length === 6 && c.every(Number.isFinite)) player.setShot({ pos: c.slice(0, 3), look: c.slice(3), roll: 0 });
   }
   const lightning = createLightning({ rand, every: WEATHER.lightning, duration: 600 });
-  const sound = createSound({ rain: WEATHER.rain, gusts: WEATHER.gusts, wet: WEATHER.wet, snow: SNOWY ? WEATHER.snow : 0, rand: seeded(hashSeed(BRIEF.seed + " sound")), scape: SOUNDSCAPE });
+  const sound = createSound({ rain: WEATHER.rain, gusts: GUSTS.sound, wet: WEATHER.wet, snow: SNOWY ? WEATHER.snow : 0, rand: seeded(hashSeed(BRIEF.seed + " sound")), scape: SOUNDSCAPE });
   // a silent page, as asked: nothing ever starts it
   if (SILENT) sound.start = () => {};
   return { place, mirror, ground, snowGround, list, movers, lightU, shadowMaps, lights, headlamp, sun, rain, splash, streams, post, player, lightning, sound };
@@ -874,7 +878,7 @@ function render(t, dt, draws) {
     const l = world.list[i];
     uniforms.uMvPos.value[k].copy(l.pos);
     uniforms.uMvDir.value[k].subVectors(l.aim, l.pos).normalize();
-    uniforms.uMvI.value[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.cd * (l.gain ?? 1));
+    uniforms.uMvI.value[k].set(l.color.r, l.color.g, l.color.b).multiplyScalar(l.cd * (l.gain ?? 1) * l.air);
   });
   if (world.headlamp) {
     lastT = T;
@@ -888,6 +892,8 @@ function render(t, dt, draws) {
   // (headlamp: the walker's lights, for animals that see them; sound: to
   // play a call from where something is, sound.callAt)
   world.place.update?.({ time: T, dt, camera, steady: fixedSize, headlamp: world.headlamp ?? null, sound: world.sound });
+  // (a lamp on something that moves: its spot, its patch and its watch go with it)
+  placeGlow(glow);
   // no flashes for people who asked for reduced motion
   const fl = world.lightning.at(T);
   if (reducedMotion && !captureMode) fl.v = 0;
