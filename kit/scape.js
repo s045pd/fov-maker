@@ -449,6 +449,32 @@ export const VOICES = {
     }
     return rmsTo(biquad(out, "low", 6000, 0.7, rate), 0.03);
   },
+  // great engines a long way off, through the ground as much as the air: a
+  // deep roar that heaves, a rough body over it that swells and breaks many
+  // times a second, and no top at all
+  engines(rate, rand) {
+    const L = 10, n = rate * L;
+    const deep = looped(biquad(biquad(noise(n + rate, rand), "low", 70, 0.9, rate), "high", 24, 0.7, rate), rate);
+    const body = looped(biquad(biquad(noise(n + rate, rand), "low", 230, 0.7, rate), "high", 55, 0.7, rate), rate);
+    const am = looped(biquad(noise(n + rate, rand), "low", 11, 0.7, rate), rate);
+    let top = 1e-9;
+    for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(am[i]));
+    const out = new Float32Array(n);
+    for (let i = 0; i < n; i++) out[i] = deep[i] * (0.85 + 0.15 * Math.sin((TAU * 3 * i) / n)) + body[i] * 2.2 * (0.4 + 0.6 * (Math.abs(am[i]) / top));
+    return rmsTo(out, 0.095); // (10 dB over the other beds' voices: level its recording 10 dB over theirs too)
+  },
+  // the rough middle of that roar, the part a small speaker can play (a
+  // laptop's plays nothing under 250 Hz): the exhaust tearing, 150 to 600 Hz,
+  // breaking up many times a second
+  exhaust(rate, rand) {
+    const L = 9, n = rate * L;
+    const body = looped(biquad(biquad(biquad(noise(n + rate, rand), "low", 520, 0.7, rate), "low", 900, 0.7, rate), "high", 150, 0.7, rate), rate);
+    const am = looped(biquad(noise(n + rate, rand), "low", 17, 0.7, rate), rate);
+    let top = 1e-9;
+    for (let i = 0; i < n; i++) top = Math.max(top, Math.abs(am[i]));
+    for (let i = 0; i < n; i++) body[i] *= 0.3 + 0.7 * (Math.abs(am[i]) / top);
+    return rmsTo(body, 0.06); // (6 dB over the other beds' voices)
+  },
   // the mountain under everything: a deep slow rumble, felt more than heard
   rumble(rate, rand) {
     const L = 12, n = rate * L;
@@ -596,6 +622,42 @@ export const VOICES = {
     const snort = biquad(noise(Math.floor(rate * 0.7), rand), "band", 600, 0.6, rate).map((v, i) => v * bell(i / rate, 0, 0.7) * 0.8);
     return peakTo(echo(mix([stamp, 1], [stamp, 0.7, Math.floor(rate * 0.35)], [snort, 0.9, Math.floor(rate * 0.9)]), rate, [[0.08, 0.2]]), 0.708);
   },
+  // ---- inside a pressure suit or a sealed helmet: the suit is all a walker
+  // hears. Keep the helmet's air a voice made here: asked for as a recording,
+  // a steady fan comes back with a hum in it, take after take.
+  // Air through the outlets round the neck ring: a smooth rush, most of it
+  // under a kilohertz, no tone in it, wavering by a twentieth.
+  fan(rate, rand) {
+    const L = 9, n = rate * L;
+    const x = looped(biquad(biquad(biquad(noise(n + rate, rand), "low", 900, 0.6, rate), "low", 2400, 0.7, rate), "high", 120, 0.7, rate), rate);
+    for (let i = 0; i < n; i++) x[i] *= 0.95 + 0.05 * Math.sin((2 * TAU * i) / n);
+    return rmsTo(x, 0.03);
+  },
+  // two calm breaths: in through the nose (thinner, 1.3 s), out through the mouth (fuller, 1.8 s)
+  breath(rate, rand) {
+    const n = Math.round(rate * 7.2);
+    const inn = biquad(biquad(noise(n, rand), "low", 2600, 0.7, rate), "high", 800, 0.7, rate);
+    const out = biquad(biquad(noise(n, rand), "low", 1100, 0.6, rate), "high", 260, 0.7, rate);
+    const x = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      x[i] = inn[i] * 0.55 * (bell(t, 0.1, 1.4) + bell(t, 3.7, 5.0)) + out[i] * (bell(t, 1.75, 3.5) + bell(t, 5.35, 7.1));
+    }
+    return peakTo(x, 0.5);
+  },
+  // the headset keying with nobody on the channel: half a second of static, then the tone that ends a transmission
+  radio(rate, rand) {
+    const n = Math.round(rate * 0.95);
+    const hiss = biquad(biquad(noise(n, rand), "low", 3200, 0.7, rate), "high", 700, 0.7, rate);
+    const x = new Float32Array(n);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      const gate = t < 0.5 ? Math.min(1, t / 0.008, (0.5 - t) / 0.01) : 0;
+      const beep = t > 0.58 && t < 0.83 ? Math.min(1, (t - 0.58) / 0.006, (0.83 - t) / 0.006) : 0;
+      x[i] = hiss[i] * 0.5 * gate + Math.sin(TAU * 2475 * t) * 0.35 * beep;
+    }
+    return peakTo(x, 0.5);
+  },
 };
 
 /**
@@ -691,10 +753,11 @@ export function createScape(ctx, out, scape, rand) {
     const synth = play(voice(b.voice), level);
     synth.fade.gain.value = SYNTH_BEDS;
     // (base: the level asked for; level is the bed's own gain from here on)
-    return { ...b, base: b.level, level, synth, rec: null };
+    // (drive: a bed the scene plays by hand, cue: true, is silent until the scene says how loud: bed(name, v))
+    return { ...b, base: b.level, level, synth, rec: null, drive: b.cue ? 0 : 1 };
   });
   const bedLevel = (b, gust) => {
-    let v = b.base * (1 + (b.gust ?? 0) * (gust - 0.3));
+    let v = b.base * b.drive * (1 + (b.gust ?? 0) * (gust - 0.3));
     if (b.at) {
       const d = Math.hypot(here.x - b.at[0], here.y - b.at[1], here.z - b.at[2]);
       v *= Math.max(0.12, Math.min(1, (b.near ?? 10) / Math.max(d, 1)));
@@ -778,7 +841,7 @@ export function createScape(ctx, out, scape, rand) {
         L.setPosition(here.x, here.y, here.z);
         L.setOrientation(fx, 0, fz, 0, 1, 0);
       }
-      for (const b of beds) b.level.gain.setTargetAtTime(bedLevel(b, gust), now, 0.3);
+      for (const b of beds) b.level.gain.setTargetAtTime(bedLevel(b, gust), now, b.cue ? 0.12 : 0.3);
       for (const c of calls) {
         if (c.cue) continue;
         if (c.next < 0) {
@@ -799,6 +862,17 @@ export function createScape(ctx, out, scape, rand) {
         playCall(c, t, at);
         c.next = t + c.every[0] + rand() * (c.every[1] - c.every[0]);
       }
+    },
+    /** How loud a bed the scene plays by hand is now (0: silent; 1: its level in config.js); false for a name the scene lacks. */
+    bed(name, v) {
+      const b = beds.find((x) => x.name === name && x.cue);
+      if (!b) return false;
+      b.drive = Math.max(0, v);
+      return true;
+    },
+    /** For checks: each bed's name and how loud the scene has it. */
+    get beds() {
+      return beds.map((b) => ({ name: b.name, drive: b.drive, recorded: !!b.rec }));
     },
     /** A call from a point the place names ([x, y, z]): a cue as an animal runs off; false for a name the scene lacks. */
     callAt(name, at, t = ctx.currentTime) {

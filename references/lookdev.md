@@ -52,7 +52,7 @@ The third pass at the second scene's materials, made because the objects still l
 
 | Frame of the walk, tractor three metres off | Colour contrast left on its paint |
 | --- | --- |
-| nothing in the air (`?weather=air:0,snow:0,lensSnow:0,lensWater:0`) | all of it |
+| nothing in the air (`?weather=air:0,snow:0,lensSnow:0,lensWater:0,lensDust:0`) | all of it |
 | the air only switched off (`?weather=air:0`) | about three quarters |
 | everything on | about a quarter |
 
@@ -117,6 +117,8 @@ Open the sheet, then any frame that looks odd at full size. Spend the critic on 
 - anything floating, sunk, or the wrong size against a door;
 - stripes, rings or dots: look at `?dbg=raw` to learn whether the place or the camera makes them;
 - on `walk.jpg`: a frame between two lamps with white holes in it (the lamps are too far apart, [light-air-water.md](light-air-water.md#1-one-list-of-lamps-for-everything)); a bright line or block that crosses what should hide it; a glow whose colour lies over half the street; a wall that meets the ground in a clean line ([solid-and-detailed.md](solid-and-detailed.md#what-years-of-use-look-like)).
+
+**When the note is "it feels off", count.** Set six of the walker's frames beside six from a scene that reads as footage, at one size, and count four things: how near the nearest big thing is, how many times brighter the ground's brightest tenth is than its darkest, how much of the top third is near black, and how much of what is bright has no colour. A port that "felt a bit off" next to the storm-lit terminal was emptier (nothing within 8 m), its ground evenly lit (4 to 1 against 33 to 1), its sky pure black, and its brights all one grey-white: four things to fix, where the word had named none.
 
 Look at the whole of every frame, not only at what the round changed. A bar of light running past the end of its wall was on two rounds of before-and-after sheets and went unseen, because those rounds were about walls and ground; the person the scene was for saw it at once.
 

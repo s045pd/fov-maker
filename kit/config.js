@@ -79,7 +79,9 @@ export const WEATHER = {
   lightning: 0, // seconds between strikes on average (0: none)
   lensWater: 0.8, // water on the lens dome (0: dry)
   lensSnow: 1, // by day in snow: snow packed onto the dome's cold windward rim, beads frozen white near it (0: none)
+  lensDust: 0, // 0..1: dust on the dome in a dry place. A skin of it lifts the dark round every lamp, and its grains and wipe marks show as soft discs where a lamp is near them (a dust storm: 0.5)
   air: 0.0045, // how much the air scatters, per metre (0.0045: heavy rain; 0.0012: a damp night)
+  airGlow: [0, 0, 0], // at night: what the air scatters from all round, where no lamp lights it. Black, the sample's: clean air under a dark sky shows only in the lamps' cones. Under a sky that glows (a town under low cloud, a dust storm) give it the sky's colour at about the sky's brightness, and far things fade toward the sky and not to black (a dust storm over a lit port: [0.25, 0.18, 0.13] with PLACE.sky.base to match and WORLD.skyFill "overcast")
   snow: 0, // blowing snow, by day only (DAY below): 1 is a full blizzard at chest height
   airNear: 0, // by day: metres over which the air's haze comes in. The flakes nearer than that are drawn one by one, and counted in the haze too they grey everything within reach (a whiteout: 6)
   ash: 0, // on a dry night by a great fire: ash drifting down through the air, seen where a lamp or a glowing river lights it (1: a steady fall under a smoking mountain). Embers off the fires are the scene's (buildPlace returns embers). In a strong wind the same grains run past nearly level: sand in a dust storm (about 0.3, with MEDIA.dust as the place's medium)
@@ -113,6 +115,10 @@ export const DAY = null;
 //     calls: [{ name: "owl", voice: "hoot", level: 0.22, every: [35, 80], dist: [60, 140], high: [8, 20] }],
 //     shots: { "nvg-on": { voice: "whine", level: 0.5 } },
 //     grounds: { litter: { voice: "leaves" }, trail: { voice: "earth" } } }
+// A bed with cue: true is silent until the scene says how loud it is, moment
+// by moment, from its update: sound.bed(name, v), 0 silent, 1 its level (an
+// engine's roar that follows the engine's own clock and the walker's
+// distance from it).
 export const SOUNDSCAPE = null;
 
 // The rectangles the baked maps cover, in metres. x runs across, z away.
@@ -139,4 +145,10 @@ export const WORLD = {
   // edge: { h: 0.96, at: 0, t: 0.42 }, a parapet along the channel, its
   // height over the lip, its water face back from the edge, its thickness)
   river: null,
+  // how the night's fill light (PLACE.ambient) falls off between tall
+  // things: null, steeply (the cube of the share of sky a point sees: right
+  // under a black sky, where the fill is a little light from far off).
+  // "overcast": by that share itself, as by day: for a night whose whole sky
+  // glows, which lights a street from above nearly as well as an open yard.
+  skyFill: null,
 };

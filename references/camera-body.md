@@ -114,12 +114,14 @@ Fixed lookdev frames borrow the motion of a walking chest mount (about 25 degree
 | `shadows`, `saturation` | what mixed lamp colours do to the shadows | the lamps are all one colour |
 | `shutter`, `rolling` | blur and skew | never, in practice |
 
-`WEATHER.lensWater` belongs here in spirit: 0 for a dry night, 0.3 for drizzle, 0.8 for driving rain.
+`WEATHER.lensWater` belongs here in spirit: 0 for a dry night, 0.3 for drizzle, 0.8 for driving rain. `WEATHER.lensDust` is a dry, dusty place's: a skin of dust on the dome throws a little of every lamp over the picture round it, and the grains and wipe marks show as soft discs and smears only where a lamp is near them (0.5 in a dust storm; 0, the sample's, on a clean dome). It is added after the exposure, from the glare, so it never shows in the dark.
 
 ## Tuning by symptom
 
 - **It looks like a game.** Check the black level, the noise in the shadows and the exposure lag first. Then check that nothing is lit from nowhere ([light-air-water.md](light-air-water.md)).
 - **It looks like a phone filter.** The lens water or the glare is too strong, or the beads are too sharp. Beads are soft blobs you notice over lamps, not marbles.
+- **A dry place looks rendered: every lamp sits in clean black.** A real dome out of doors is never clean. `WEATHER.lensDust`, kept low enough that nobody sees discs until a lamp is close.
+- **The exposure pumps from one lamp's pool to the next.** The meter averages logarithms, so a frame that is mostly pure black drives it to its limit. Cure it in the black (a sky and air that are lit, [light-air-water.md](light-air-water.md#8-the-sky-and-the-little-light-from-everywhere)), not at the lamps.
 - **Edges crawl while walking.** Something bright and thin is in the scene instead of in `drops`, or something glowing is not `lampMaterial`.
 - **Near things are mushy and the whole middle flashes while walking**, by day, with nothing thin or glowing to blame: the air's grain in the kept picture, or the middle short of samples ([what only a live frame does](#what-only-a-live-frame-does)). Check `study().airKept` and `middleSize` on the page as a visitor gets it, not in a capture.
 - **Something that moves is a patchwork of blocks**, or flashes in patches, or gets worse the longer the page is open: [what moves on its own](#what-moves-on-its-own). Look at it with `?t0=300`.

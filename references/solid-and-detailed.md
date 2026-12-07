@@ -113,6 +113,8 @@ These carried most of the realism of the first place, and each is about the plac
 2. **Rest everything on the ground properly.** A fallen cone lies on the edge of its base and its tip. A drum on its side rests on its rolling hoops. A leaning thing touches at two points. "Floating props" was one of the critics' giveaways, and contact darkening does not hide a cone hovering 4 cm up.
 3. **Repeat by stamping, not by copying code.** Build a cone, a pallet, a barrier once and stamp clones with a pose. Let `rand` (seeded from `BRIEF.seed`) decide which are knocked over or missing, so the place is the same on every visit and a captured frame is repeatable. When a stamped thing has fallen, measure its footprint from the geometry that was built; do not guess it.
 
+**And one about structure: what repeats is set out from one list.** A vault's ribs were spaced by one rule and its windows by another, and nearly every window had a rib through it; the towers' mullions did the same to their panes. Whoever built it would have put the windows in the bays between the ribs. Make the list of what carries (ribs, posts, mullions, floors) first and derive what fills from it (a window at the middle of each bay), in one function both builders call, and test that no opening's span holds a member.
+
 ## 4. Buckets, and what they cost
 
 `Parts` collects geometry by material name; `emit` merges each name into one indexed mesh. The first scene's whole fleet (about 268,000 triangles and 385,000 vertices) is 27 draw calls and cost about 1 ms of a 15 ms frame on an Apple-silicon laptop at 1920 × 1080, the ground mirror's second draw of the scene included. Draw calls measured about 3 microseconds each there. So:
@@ -121,8 +123,10 @@ These carried most of the realism of the first place, and each is about the plac
 - Bucket by material. Every `paintMaterial` bucket shares one compiled program, so another colour is free.
 - If a scene needs more than that, split big sets by area so the parts off screen are culled, before reducing detail.
 - On a phone, measure before trusting any of this ([fast.md](fast.md#6-triangles)).
+- **Corners are not free once there are hundreds of thousands.** A small box for every jamb, hood, flange, bolt and seam of six towers added about 170,000 corners and 2 to 3.4 ms to every frame of the walk on the laptop; one piece a window frame with the same outline, and nothing narrower than a pixel from the path, cost a tenth of that. `rbox` is 588 triangles as it comes: for handles, hinges and lamp bases use plain boxes, or one segment.
+- **Far and near copies are the scene's to swap.** Racks of crops were modelled leaf by leaf for the walk past them and stood, in the same build, 80 m away through glass: beyond 45 m they are one strip a tier, swapped in `update` by the camera's distance. Keep the far copy out of the drawing's fingerprint (hide it while lines are drawn), or the swap reads as a change to the place.
 
-The page's file budget is tighter than its triangle budget: the check allows 24 files and 900 KiB unless the host names more, and the kit is 22 and about 605 KiB ([kit.md](kit.md#the-files)). Model in functions that take dimensions, not in long lists of literal coordinates.
+The page's file budget is tighter than its triangle budget: the check allows 24 files and 900 KiB unless the host names more, and the kit is 22 and about 617 KiB ([kit.md](kit.md#the-files)). Model in functions that take dimensions, not in long lists of literal coordinates.
 
 ## 5. Lettering and stripes
 
@@ -201,6 +205,8 @@ node <skill>/scripts/lookdev.mjs <slug> --query "dbg=day" --out /tmp/day --shots
 `?dbg=day` (add `&fov=50` for a longer lens, and `&shot=N&cam=x,y,z,lx,ly,lz` to stand anywhere) drops the camera body, the lamps and the wet. What to look for: parts that do not meet, faces turned inside out (they draw black, or not at all), a thing sunk into the ground or floating over it, decals inside a surface or z-fighting on it, scale against a door, and anything that still reads as a box.
 
 A daylight sheet is for you. It never goes to a critic and never into a release: the scene is its own light.
+
+**And from every side.** Every review frame is taken from the walk, so what the walk never faces is never looked at. A glasshouse vault was built a quarter turn round, half of it under the ground, and nineteen rounds passed before the person it was for walked to its other side. For each big thing, take four frames in daylight from round it (`?dbg=day&shot=1&cam=…`), once, when it is built.
 
 ## 8. The place itself must be accurate
 

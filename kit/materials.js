@@ -671,6 +671,17 @@ void main() {
   m.userData.watch = watchMaterial(uniforms);
   return m;
 }
+// What a scene's own cloud takes from a small lit part's light on its way to
+// the lens, beyond the weather's even haze (uGlow.z). A scene that has such a
+// cloud calls this before it makes its materials: glsl holds
+// float fv_veil(vec3 eye, vec3 at), 1 where the way is clear, and uniforms
+// what that reads. (A far lamp or lit window is not in the scene's pixels:
+// its spot and its patch are laid on afterwards, and know only the weather.
+// Through a wall of dust they would shine as bright as on a clear night.)
+let VEIL = { glsl: "float fv_veil(vec3 eye, vec3 at) { return 1.0; }", uniforms: {} };
+export function setLitVeil(v) {
+  VEIL = v;
+}
 // The soft spot a lit part adds to the glow: one quad a part, drawn with no
 // shake (the glow is worked out from single frames, so it must not depend on
 // which way this frame's scene was shifted).
@@ -687,10 +698,12 @@ function glowMaterial(uniforms, uColor) {
       uLitShowsRes: uniforms.uLitShowsRes,
       uLitSlot: uniforms.uLitSlot,
       uLitMove: uniforms.uLitMove,
+      ...VEIL.uniforms,
     },
     vertexShader: /* glsl */ `
 ${LIT_PART}
 ${LIT_SHOWS}
+${VEIL.glsl}
 uniform vec2 uGlowRes; uniform vec2 uJit; uniform vec2 uLitSplit; uniform vec3 uGlow; uniform vec4 uCore; uniform vec3 uColor;
 varying vec2 vQ; varying vec3 vE;
 void main() {
@@ -720,7 +733,7 @@ void main() {
   // lens, which for a distant lamp is the sky), then squeezed the way the
   // glow's first level squeezes every bright pixel.
   float a1 = p.w1 + 0.5, a2 = p.w2 + 0.5;
-  vec3 c = uColor * (exp(-uGlow.z * min(-mc.z, 160.0)) * p.w1 * p.w2 / (a1 * a2));
+  vec3 c = uColor * (exp(-uGlow.z * min(-mc.z, 160.0)) * fv_veil(cameraPosition, (modelMatrix * vec4(aC, 1.0)).xyz) * p.w1 * p.w2 / (a1 * a2));
   c /= 1.0 + dot(c, vec3(0.2126, 0.7152, 0.0722)) * 0.002;
   vE = c * (uGlow.x * lit * a1 * a2 / (1.0472 * r1 * r2));
   vec2 o = p.v1 * (vQ.x * r1) + p.v2 * (vQ.y * r2);
@@ -763,11 +776,13 @@ function coreMaterial(uniforms, uColor) {
       uLitMove: uniforms.uLitMove,
       uLensK: uniforms.uLensK,
       uLensA: uniforms.uLensA,
+      ...VEIL.uniforms,
     },
     vertexShader: /* glsl */ `
 ${LIT_PART}
 ${LIT_SHOWS}
 ${LENS_GLSL}
+${VEIL.glsl}
 uniform vec3 uColor; uniform vec2 uOut; uniform vec2 uTarget; uniform vec2 uLitSplit; uniform vec3 uGlow; uniform vec4 uCore;
 uniform mat4 uPrevVP;
 varying vec2 vU; varying vec3 vBox; varying vec3 vE;
@@ -826,7 +841,7 @@ void main() {
   vec2 e2 = vec2(-e1.y, e1.x);
   float h1 = sqrt(max(hm + qd, 0.0)), h2 = sqrt(max(hm - qd, 0.0));
   // (dimmed by the rain between here and there, as its glow is)
-  vE = uColor * (uCore.y * lit * exp(-uGlow.z * min(-mc.z, 160.0)) * area / max(h1 * h2, 1e-5));
+  vE = uColor * (uCore.y * lit * exp(-uGlow.z * min(-mc.z, 160.0)) * fv_veil(cameraPosition, wc.xyz) * area / max(h1 * h2, 1e-5));
   // the quad reaches as far as the blur carries anything worth a pixel
   vec2 ext = vec2(h1, h2) + uCore.x * log(max(dot(vE, vec3(0.2126, 0.7152, 0.0722)) / uCore.z, 2.0)) + 1.0;
   vU = position.xy * 2.0 * ext;

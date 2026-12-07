@@ -365,7 +365,7 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
         assert.ok(from, `no clear place to stand ${dist} m from mover ${i} at ${mx}, ${mz}`);
         const cam = [from[0], my + dist * 0.8, from[1], mx, my, mz].map((v) => v.toFixed(3)).join(",");
         const run = await open({ width: 640, height: 360 });
-        await load(run.page, url(`?capture=1&shot=1&cam=${cam}&still=1&grain=0&weather=air:0,snow:0,lensSnow:0,lensWater:0,rain:0&t0=3600`));
+        await load(run.page, url(`?capture=1&shot=1&cam=${cam}&still=1&grain=0&weather=air:0,snow:0,lensSnow:0,lensWater:0,lensDust:0,rain:0&t0=3600`));
         // the middle of the picture, where the camera is aimed
         const grab = async () => (await sharp(await run.page.screenshot()).extract({ left: 220, top: 80, width: 200, height: 200 }).raw().toBuffer({ resolveWithObject: true })).data;
         const changed = (a, b) => {
@@ -444,7 +444,7 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
         await finish(run);
         return { frames, s, border };
       };
-      const still = "weather=air:0,snow:0,lensSnow:0,lensWater:0,rain:0", airy = "weather=snow:0,lensSnow:0,lensWater:0,rain:0";
+      const still = "weather=air:0,snow:0,lensSnow:0,lensWater:0,lensDust:0,rain:0", airy = "weather=snow:0,lensSnow:0,lensWater:0,lensDust:0,rain:0";
       const a = await walkTo(still, 0, mid);
       assert.equal(a.s.sub, 1, "?taa=1 draws the scene once a frame, as a visitor's page does");
       assert.equal(a.s.gl.failed, 0, "every live shader links");

@@ -11,7 +11,7 @@ One row in the table and one section a scene, added in the scene's own pull requ
 ## Contents
 
 1. [At a glance](#at-a-glance)
-2. [The log](#the-log): [typhoon-container-terminal](#typhoon-container-terminal), [whiteout-polar-station](#whiteout-polar-station), [night-vision-mountain-forest](#night-vision-mountain-forest), [green-river-ruined-city](#green-river-ruined-city), [lava-black-fortress](#lava-black-fortress), [foggy-royal-capital](#foggy-royal-capital), [glowing-mushroom-forest](#glowing-mushroom-forest)
+2. [The log](#the-log): [typhoon-container-terminal](#typhoon-container-terminal), [whiteout-polar-station](#whiteout-polar-station), [night-vision-mountain-forest](#night-vision-mountain-forest), [green-river-ruined-city](#green-river-ruined-city), [lava-black-fortress](#lava-black-fortress), [foggy-royal-capital](#foggy-royal-capital), [glowing-mushroom-forest](#glowing-mushroom-forest), [mars-colony-city](#mars-colony-city)
 3. [The section to copy](#the-section-to-copy)
 
 ## At a glance
@@ -25,6 +25,7 @@ One row in the table and one section a scene, added in the scene's own pull requ
 | `lava-black-fortress` | an invented basalt fortress inside a crater at 02:10 | dry and still under a lid of fume; ash falling, embers rising | a moat of lava, fire baskets, forges |
 | `foggy-royal-capital` | an invented walled royal capital at 03:40 | an hour after rain: river fog in the streets, soaked setts | oil lanterns only |
 | `glowing-mushroom-forest` | an invented wood made only of mushrooms at 02:40, no moon | just after rain: fog in the hollows, drops off the caps | nothing but what glows: ten lamps under gills, a glowing roof and floor |
+| `mars-colony-city` | an invented port city on Mars at 22:40, at work | a local dust storm, and the dust each landing and launch raises | pooled road lamps, a sky and air lit by the town, a ship's engines |
 
 ## The log
 
@@ -181,6 +182,28 @@ One row in the table and one section a scene, added in the scene's own pull requ
 **What it added to the kit.** `materials.js` works out no rust for paint that has none (`uRust` 0): thirteen of the finish's twenty-six noises, the picture the same to the bit, 1.3 ms a frame on the target laptop. `check-vr.mjs` faces a solid the walk can reach, with room to stand in front of it. Notes on hue changes held to one luminance, a fill for a place lit by its own roof and floor, and a camera that does not make a night place frightening
 
 **Not tried.** The frame rate on the target screen (hand-timed 21 to 23 ms a frame at the top rung, a picture of 2387 × 1550 on an Apple-silicon laptop, 18 to 20 ms on the rung below and 14 to 15.5 ms with no finer middle at 1512 × 982; the governor steps down past 19.2 ms, so it settles a rung or two below the top), a real phone, Safari, any headset (checked only in the emulator), anyone walking the lit wood live, the package's synthesised sound
+### `mars-colony-city`
+
+**Released.** 1.0.0 on 2026-12-07. The first scene made from the skill as a stranger gets it, installed from its public repository into an empty project: what the install and the kit lacked is the other half of what it produced
+
+**Place, hour.** Arcadia Port, an invented city on the plains of Mars, at 22:40 and at work: a terminal vault, four market vaults with airlocks onto the street, six shielded habitat towers up to 62 m joined by bridges, a flight operations block, greenhouse vaults with crops in racks under pink lamps, a propellant plant, a glass dome 44 m across at the far end, landing pads with a catch tower, and a pressurised six-wheeled rover driving its round. A walk of 125 m down the boulevard, in a pressure suit under 0.38 g
+
+**Weather.** Inside the lifting front of a local dust storm: gust fronts, streamers and hopping sand in air too thin to push a walker or carry a sound, dust on the dome. On the port's own clock of 240 s a ship comes straight down at 130 m/s, brakes all the way and is caught by the tower's arms, and later one launches; each burn raises a wall of dust tens of metres high that takes the walker in, hides every lamp, window and outline for about twenty seconds, and clears downwind
+
+**Light.** Ten lamps: four road lamps pooled at 80 lux, two banks of pad floods on lattice masts, a work light over the cargo yard, a lamp over the dome's lock, and two that move, the rover's headlights and the ship's engines. The sky is a lit ceiling of dust and the air scatters the same light from all round, so nothing fades to black. Lit windows in the bays between ribs, lamp bars over the crops, a plume and ground blast marched by the scene with the tower's steel written into them
+
+**What the walk passes.** The terminal's lock and sign, the market vaults' airlocks, the rover on its round of the nearest pad, the habitat towers and their bridges, the greenhouse vaults, the propellant plant's tanks, the dome's lock; over the pads to one side the catch tower, and in most visits a landing or a launch and its dust
+
+**Sound.** As a suit lets it in. On the host site recorded with ElevenLabs over seven rounds, 11,264 credits: breath, boots through the legs, the headset keying, and two engine loops the scene drives by the port's clock and the walker's distance (20 to 250 Hz, and 140 to 500 Hz for small speakers). The helmet's fan is made in code on the site too: nine takes over three briefs all came back with a hum. The first soundscape, the port as a microphone on the chest plate would hear it, was called strange and replaced. In the package all synthesised. Nobody has listened to either beyond offline recordings of the mix
+
+**Lookdev.** Fifteen rounds with a blind critic to a build that passed every check, and was then sent back at a glance: a flame like a white rod, light poured over everything, sound that made no sense in a suit, surfaces all new. What made it read as footage came in eight rounds of notes after that, each from someone walking it on the target laptop: wear and the storm; a light bar running out of its wall; a count against the first scene of the series (emptier, evenly lit ground, a black sky, brights all one grey) answered with pooled lamps and a lit sky and air; the rover rebuilt and the port given its own clock; a landing that falls fast and brakes all the way; a flame that stops at steel; a real glasshouse; a far skyline removed; a mosaic in the lit dust; windows with ribs through them; outlines showing through the dust. Twenty rounds of line drawing in all
+
+**Found only by walking it.** Nearly all of the above: the fixed frames were chosen at the moments the engines lit everything, and four of the six hid what a walker saw the rest of the time. A vault built a quarter turn round went nineteen rounds unseen because no frame faced its other side
+
+**What it added to the kit.** In the first pass (2026-12-06): `MEDIA.dust`, `WEATHER.gusts` as three figures, a lamp's `air` share and `glare: false`, `placeGlow`, long lit parts drawn as themselves, wear and wall-foot heaps, the walk's twelve frames in every lookdev round, clips, the install fixes. In this one: the march's ordered tile and its nine-tap filter that reads depth; a night march that keeps its light; `medium.shade`, `lampShade` and `tint`; `setLitVeil`; `WEATHER.airGlow` and `WORLD.skyFill` for a night whose sky glows; `WEATHER.lensDust`; beds a scene drives (`cue: true`, `sound.bed`); voices for far engines and the inside of a suit; and the notes on thick clouds, volumes with solids in them, glass you look in through, structure set out from one list, corners' cost, events on the place's own clock and vehicles that drive
+
+**Not tried.** A real headset (the emulator only), a phone, Safari, anyone listening to the sound live, any machine but one Apple-silicon laptop (hand-timed 9 to 14 ms a frame at 1516 × 1074, 12.5 to 14 in the thick of the dust)
+
 ## The section to copy
 
 ```markdown

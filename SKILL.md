@@ -137,7 +137,7 @@ In this order, each judged in lookdev rounds:
 1. **Light.** Each lamp's strength from the lux it puts on the ground (`candelaFor(lux, height)`), its fitting and throw. Judged for light alone: bright pools, dark gaps, a shadow for every big thing, no even fill. Every large jump in realism so far came from light ([references/light-air-water.md](references/light-air-water.md)). A lamp that must move is drawn again in red; that drawing's yes is enough.
 2. **What each thing is made of** (`KIND`, paint, wear, wet), judged in close-ups a metre or two away.
 3. **What glows**: every lit glass, window and flame is `lampMaterial`; anything hot takes a black body's colour.
-4. **The air and the weather**: rain or snow, wind and what it moves, water on the lens, the ground wet or dry; by day the haze over `WEATHER.airNear`.
+4. **The air and the weather**: rain or snow, wind and what it moves, water or dust on the lens, the ground wet or dry; by day the haze over `WEATHER.airNear`; under a night sky that glows, the sky, the air's glow and the fill set as one light; a cloud thick enough to hide a building ([light-air-water.md](references/light-air-water.md#5-light-in-the-air)).
 5. **The camera**, only for what this place changes on a real camera ([references/camera-body.md](references/camera-body.md)).
 
 ```bash
@@ -196,6 +196,9 @@ One line each; the link has the rest.
 - **Lamps too far apart burn out everything that glows**: in the dark between two pools the exposure opens and windows, signs and domes go to white holes. More lamps at a lower strength, not dimmer glass ([light-air-water.md](references/light-air-water.md#1-one-list-of-lamps-for-everything)).
 - **A flame over the camera's white is a white rod**, an even glow a tube, and gas with no lumps travelling a light; the lamp that stands for it takes `glare: false`, a modest candela and a share in the air ([light-air-water.md](references/light-air-water.md#5b-flames-plumes-and-steam)).
 - **A strip of light is a line of about 60, not a lamp's 1,800**, and lit glass is a lamp's lens, not a dome's panes or a cloud ([light-air-water.md](references/light-air-water.md#4-lit-glass-what-a-lamp-looks-like)).
+- **A cloud thick enough to hide a building needs four things thin air forgives**: a march that keeps its light, lamps shaded on their way in, a colour of its own, and far lamps and windows told of it (`setLitVeil`) ([light-air-water.md](references/light-air-water.md#5-light-in-the-air)).
+- **What happens in a place runs on the place's own clock**, never on the walk's length, with a switch that jumps it for lookdev ([kit.md](references/kit.md#scenejs)).
+- **What repeats is set out from one list** (a window in each bay between the ribs), and each big thing is looked at from four sides once ([solid-and-detailed.md](references/solid-and-detailed.md#3-three-habits)).
 - **New reads as model**: wear is large features with crisp edges and a heap where every wall meets the ground, not fine noise ([solid-and-detailed.md](references/solid-and-detailed.md#what-years-of-use-look-like)).
 - **A blocker bigger than its object blackens the object**; a lamp is a point, so one inside its pole throws the pole over the yard: set `mount` ([light-air-water.md](references/light-air-water.md#3-shadows-baked-once-and-the-25d-rule)).
 - **Everything that glows is `lampMaterial`, and everything thin and fast is drawn after the build-up**, or far lamps shimmer and streaks leave ghosts ([camera-body.md](references/camera-body.md#three-things-stay-out-of-the-build-up)).
