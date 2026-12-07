@@ -363,6 +363,11 @@ export function createSound({ rain: rainFall = 0, gusts = 0, wet = 0, snow = 0, 
       if (!ctx || ctx.state !== "running" || !scape) return false;
       return scape.callAt(name, at);
     },
+    /** How loud a bed the scene plays by hand (config.js SOUNDSCAPE beds, cue: true) is from now on: 0 silent, 1 its level. */
+    bed(name, v) {
+      if (!ctx || ctx.state !== "running" || !scape) return false;
+      return scape.bed(name, v);
+    },
     /** One of the wearer's own sounds, by its config.js SOUNDSCAPE name (a switch, a click). */
     shot(name) {
       if (!ctx || ctx.state !== "running" || !scape) return false;

@@ -79,7 +79,7 @@ It proves the logic and the picture. It cannot prove the frame rate ([fast.md](f
 | a Node test of the pure rules it added | section 3 |
 
 - **The page is served from a site's root.** It loads three.js and the fonts from `/vendor/` and the stage and the headset runtime from `/demos/_shared/`, and fetches nothing from anywhere else. Any static host that serves `<app>/public/` as it is will do.
-- **The file cap.** `check-scene.mjs` allows a scene 24 files and 900 KiB (256 KiB a file) unless the host names more for it in `<app>/lib/showcase-policy.mjs` `DEMO_LIMITS`. The kit is 22 files and about 605 KiB, so a scene with more than two files of its own is named there ([kit.md](kit.md#the-files)).
+- **The file cap.** `check-scene.mjs` allows a scene 24 files and 900 KiB (256 KiB a file) unless the host names more for it in `<app>/lib/showcase-policy.mjs` `DEMO_LIMITS`. The kit is 22 files and about 617 KiB, so a scene with more than two files of its own is named there ([kit.md](kit.md#the-files)).
 - **A host with a release procedure of its own** (packaging, metadata, release notes, gates, previews, a hardener for source it sells) applies it in full; none of it is part of this skill. Run the scene's check and `check-vr.mjs` again on whatever the host builds from the page, and read the live page back after it ships.
 - **Recorded sound stays with the page it was made for** ([sound.md](sound.md#1-the-rule)).
 

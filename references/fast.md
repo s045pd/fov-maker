@@ -144,6 +144,8 @@ Lettering cut as shapes (1.0.7 of the second scene) added 31,000 triangles to a 
 
 The real shadow maps redraw only when the three lamps nearest the visitor change, so a place's triangles go into them a few times per walk, not every frame.
 
+**Corners have a price where there are enough of them, and no check reports it.** Detail made of small boxes (a jamb, a hood, a flange, a row of bolts, a seam for every window of six towers) put about 170,000 more corners in view of the whole walk and cost 2 to 3.4 ms on every frame, with the mirror's second draw and the build-up's extra draws multiplying each one. The same outlines as one piece a window, at a third of the corners, cost about 0.3 ms. Two habits found it and sized it: time each build against the one before it in the same minutes (the laptop itself drifted a millisecond between one evening and the next), and give the scene address switches that leave whole families of parts out (`?off=towers,crops`), so a cost can be split without editing anything.
+
 ## 7. What a new place can break
 
 The kit is fast for the place it was cut from. These are the ways a different place makes it slow or blank, roughly by how likely.

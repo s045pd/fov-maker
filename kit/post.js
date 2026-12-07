@@ -386,6 +386,8 @@ ${SAFE}
 // what fills the air: float fv_density(vec3 p, float t), per metre
 ${medium.glsl}
 ${medium.after ?? ""}
+float fv_bayer2(vec2 a) { return fract(a.x / 2.0 + a.y * a.y * 0.75); }
+float fv_bayer4(vec2 a) { return fv_bayer2(floor(0.5 * a)) * 0.25 + fv_bayer2(a); }
 void main() {
   if (uDensity <= 0.0) { gl_FragColor = vec4(0.0, 0.0, 0.0, ${DAY ? "0.0" : "1.0"}); return; }
   float depth = texture2D(tDepth, vUv).x;
@@ -396,10 +398,16 @@ void main() {
   vec3 rd = wp - ro;
   float tMax = min(length(rd), 160.0);
   rd = normalize(rd);
-  // white-noise jitter: it reads as sensor grain. (Interleaved gradient
-  // noise lined up into stripes where long rays end in the dense spray at
-  // the far ground line.)
-  float jitter = fract(sin(dot(gl_FragCoord.xy + uFrame * 13.17, vec2(12.9898, 78.233))) * 43758.5453);
+  // An ordered tile of sixteen offsets, four pixels square, moved on by a
+  // golden step every frame. Any four by four patch of pixels then holds all
+  // sixteen sixteenths of a step, and volSoft's nine taps, which weigh every
+  // column and every row of such a patch alike, add them up into a march
+  // sixteen times as fine with nothing left over. (White noise in every pixel
+  // read as sensor grain in thin air; in thick air what the filter left of
+  // it was a mottle, blobs a dozen screen pixels across and new every frame:
+  // a mosaic over every lit cloud. Interleaved gradient noise lined up into
+  // stripes where long rays end in the dense spray at the far ground line.)
+  float jitter = fract(fv_bayer4(floor(gl_FragCoord.xy)) + 0.03125 + uFrame * 0.61803399);
   int steps = int(uSteps);
   float acc = 0.0;
   vec3 sum = vec3(0.0);
@@ -419,6 +427,10 @@ void main() {
     // stretch of the sight line reads a coarser level of it
     vec3 inS = fv_airLight(p, rd, ${f(medium.g ?? 0.55)}, clamp(log2(dt) - uAirBias, 0.0, 3.0));
     inS += vec3(0.6, 0.7, 0.95) * uFlash * 0.12 + uAmbFog;
+    // what a cloud far thicker than the weather takes from the fixed lamps'
+    // light and the all-round light on their way in to this point (the baked
+    // light knows only the weather): the medium's own lines, which scale inS
+    ${medium.shade ?? ""}
     // the walker's own headlamp (main.js): it moves with every step, so its
     // light in the air is worked out here instead of baked. Its beam starts a
     // hand above the lens, and the first metre of it is out of the picture.
@@ -438,8 +450,16 @@ void main() {
       vec3 mvL = uMvPos[m] - p;
       float mvD2 = max(dot(mvL, mvL), 0.6);
       vec3 mvN = mvL * inversesqrt(mvD2);
-      inS += uMvI[m] * (smoothstep(uMvCone[m].x, uMvCone[m].y, dot(-mvN, uMvDir[m])) / mvD2) * fv_hg(dot(rd, mvN), ${f(medium.g ?? 0.55)});
+      // air far thicker than the weather's takes a moving lamp's light out
+      // on its way, counted as if half the way from the lamp were as thick as
+      // here, or as the medium says (lampShade: an expression of p, uMvPos[m],
+      // mvD2 and dens). Without it a cloud lit from inside glows evenly right
+      // through, like fog round a moon, and has no shape.
+      float mvShade = ${medium.lampShade ?? "exp(-max(dens - uDensity * 2.5, 0.0) * sqrt(mvD2) * 0.5)"};
+      inS += uMvI[m] * (smoothstep(uMvCone[m].x, uMvCone[m].y, dot(-mvN, uMvDir[m])) / mvD2) * mvShade * fv_hg(dot(rd, mvN), ${f(medium.g ?? 0.55)});
     }
+    // the cloud's own colour: the medium's lines, which tint inS
+    ${medium.tint ?? ""}
     ${SUN ? `// the sun (sky.js SUN), where the blockers leave it: shafts in a haze
     inS += uSunE * fv_hg(dot(rd, uSunDir), ${f(medium.g ?? 0.55)}) * fv_sunLit(p);` : ""}
 ${
@@ -450,8 +470,14 @@ ${
     sum += trans * inS * a;
     trans *= 1.0 - a;
     tau += dens * dt;`
-    : `    sum += trans * inS * dens * dt;
-    trans *= exp(-dens * dt);`
+    : `    // a step takes out of the light what it scatters. (As dens * dt, a far
+    // step 19 m long through air of 0.1 a metre scattered twice the light
+    // that reached it, and a wall of dust glowed past the lamps that lit
+    // it. In thin air the two are the same.)
+    float a = 1.0 - exp(-dens * dt);
+    sum += trans * inS * a;
+    trans *= 1.0 - a;
+    if (trans < 0.002) { trans = 0.0; break; }`
 }
   }
   // the air right around each lamp head glows whichever way the lamp aims.
@@ -507,7 +533,9 @@ ${
       tNoise3: { value: noiseVolume() },
       // the light every bit of air gets whatever the lamps do: none at night,
       // by day the overcast sky's and the snow's (sky.js DAY_AIR)
-      uAmbFog: { value: DAY ? new THREE.Vector3(...DAY_AIR) : new THREE.Vector3(0.0, 0.0, 0.0) },
+      // (at night that is config.js WEATHER.airGlow: a storm's dust or a
+      // town's haze is lit from all round, and shows between the lamps too)
+      uAmbFog: { value: DAY ? new THREE.Vector3(...DAY_AIR) : new THREE.Vector3(...(WEATHER.airGlow ?? [0, 0, 0])) },
       ...(SUN ? { uSunDir: { value: new THREE.Vector3(...SUN.dir) }, uSunE: { value: new THREE.Vector3(...SUN.color).multiplyScalar(SUN.lux) }, tCeil2: uniforms.tCeil2 } : {}),
       tHM: uniforms.tHM,
       uFrame: { value: 0 },
@@ -582,15 +610,37 @@ void main() {
   // place the camera pass reads the fog.
   const volSoft = pass(
     /* glsl */ `
-uniform sampler2D tVol; uniform vec2 uTexel;
+uniform sampler2D tVol; uniform sampler2D tDepth; uniform vec2 uTexel; uniform mat4 uProjInv;
 varying vec2 vUv;
+// how far off the thing behind a pixel stands, counted no farther than the march goes
+float fv_far(vec2 uv) {
+  vec4 v = uProjInv * vec4(uv * 2.0 - 1.0, texture2D(tDepth, uv).x * 2.0 - 1.0, 1.0);
+  return min(length(v.xyz / v.w), 160.0);
+}
 void main() {
-  vec2 t = uTexel;
-  gl_FragColor = (texture2D(tVol, vUv) * 2.0 + texture2D(tVol, vUv + vec2(t.x * 2.0, t.y)) + texture2D(tVol, vUv - vec2(t.x * 2.0, t.y))
-        + texture2D(tVol, vUv + vec2(-t.x, t.y * 2.0)) + texture2D(tVol, vUv + vec2(t.x, -t.y * 2.0))) / 6.0;
+  // Nine taps set a pixel and a third apart (uTexel is half an air pixel),
+  // weighing 1.5, 1, 1.5 each way: with the sampler's own mixing that is
+  // 0.5, 1, 1, 1, 0.5 over five pixels, so each of any four neighbouring
+  // columns, and rows, counts for the same, and the march's tile of sixteen
+  // offsets adds up exactly. A tap on something much nearer or farther than
+  // this pixel's own counts for little: the air in front of a pole three
+  // metres off is not the air in front of the cloud behind it, and mixed,
+  // the cloud's glow eats into the pole's edges.
+  vec2 t = uTexel * 2.66667;
+  float z0 = fv_far(vUv), k = 1.0 / (0.25 * z0 + 0.5), ws = 1.0;
+  vec4 sum = texture2D(tVol, vUv);
+  for (int j = -1; j <= 1; j++) for (int i = -1; i <= 1; i++) {
+    if (i == 0 && j == 0) continue;
+    vec2 q = vUv + vec2(float(i), float(j)) * t;
+    float dz = (fv_far(q) - z0) * k;
+    float w = (i == 0 ? 1.0 : 1.5) * (j == 0 ? 1.0 : 1.5) / (1.0 + dz * dz * dz * dz);
+    sum += texture2D(tVol, q) * w;
+    ws += w;
+  }
+  gl_FragColor = sum / ws;
   #include <colorspace_fragment>
 }`,
-    { tVol: { value: volRT.texture }, uTexel: { value: new THREE.Vector2() } },
+    { tVol: { value: volRT.texture }, tDepth: { value: depthTexture }, uTexel: { value: new THREE.Vector2() }, uProjInv: vol.uniforms.uProjInv },
   );
   // The six-point stars the small aperture draws on the lamps: 36 lookups
   // for a glow that is soft and only there around a lamp, so a quarter of
@@ -1212,11 +1262,32 @@ uniform sampler2D tHist; uniform sampler2D tDrops; uniform sampler2D tDepth;
 uniform sampler2D tBloom; uniform sampler2D tBloomMid; uniform sampler2D tBloomWide; uniform sampler2D tAdapt;
 uniform sampler2D tStar; uniform sampler2D tStreak; uniform sampler2D tLens;
 uniform vec2 uRes; uniform vec2 uJit; uniform float uTime; uniform float uFrame; uniform float uWetLens;
-uniform float uEV; uniform float uBloom; uniform float uFlash;
+uniform float uEV; uniform float uBloom; uniform float uFlash; uniform float uLensDust;
 uniform mat4 uInvViewProj; uniform mat4 uPrevViewProj; uniform vec2 uSkew; uniform float uBlur; uniform float uGrain; uniform vec2 uSharpen;
 uniform float uNvg; uniform float uNvgWarm;${NVG ? " uniform sampler2D tTube;" : ""}
 varying vec2 vUv;
 ${SAFE}
+
+// Dust on the dome (config.js WEATHER.lensDust). The grains sit a
+// centimetre from the lens, far out of focus: each is a soft flat disc with
+// a slightly brighter rim, and a wipe across the dome leaves a smear. One
+// disc to a cell, kept inside it, in three sizes. They stay where they are
+// on the picture and show only where a lamp lights them.
+float fv_dustGrains(vec2 p, float n, float seed, float keep) {
+  vec2 q = p * n + seed;
+  vec2 id = floor(q), fq = fract(q);
+  float r = mix(0.14, 0.36, fv_hash12(id + 11.7));
+  vec2 ctr = r + (1.0 - 2.0 * r) * vec2(fv_hash12(id + 5.3), fv_hash12(id + 8.9));
+  float d = length(fq - ctr) / r;
+  float disc = (1.0 - smoothstep(0.8, 1.0, d)) * (0.7 + 0.3 * smoothstep(0.45, 0.9, d));
+  return disc * step(keep, fv_hash12(id + 3.1)) * (0.3 + 0.7 * fv_hash12(id + 2.2));
+}
+float fv_lensDust(vec2 uv, float aspect) {
+  vec2 p = vec2(uv.x * aspect, uv.y);
+  float m = fv_dustGrains(p, 7.0, 0.0, 0.5) + 0.6 * fv_dustGrains(p, 17.0, 31.7, 0.35) + 0.35 * fv_dustGrains(p, 41.0, 77.1, 0.3);
+  float wipe = fv_noise(vec2(dot(p, vec2(0.8, 0.6)) * 1.6, dot(p, vec2(-0.6, 0.8)) * 11.0));
+  return m + 0.45 * smoothstep(0.5, 0.9, wipe) * (0.4 + 0.6 * fv_noise(p * 2.3 + 4.0));
+}
 
 vec3 fv_tonemap(vec3 x) {
   // filmic shoulder with a gentle toe (Hable)
@@ -1404,6 +1475,13 @@ ${
     : ""
 }  float gain = exp2(ev);
   col *= gain;
+  // dust on the dome: the skin of it throws a little of every lamp over the
+  // picture round it, and the grains and smears light up where a lamp is near
+  // enough to be bright after the exposure (far from one they do not show)
+  if (uLensDust > 0.0) {
+    vec3 fvNear = glare * gain;
+    col += fvNear * (0.05 * uLensDust) + max(fvNear - 0.12, 0.0) * (fv_lensDust(vUv, uLensA) * uLensDust * 0.9);
+  }
   float gainN = clamp((ev + 1.0) / 6.5, 0.0, 1.0);
   // sensor noise: luminance grain plus blotchy chroma noise, both rising
   // with gain; the encoder smears what it can
@@ -1472,6 +1550,7 @@ ${
       uWetLens: { value: WEATHER.lensWater },
       uEV: { value: 0 },
       uBloom: { value: BODY.bloom },
+      uLensDust: { value: WEATHER.lensDust ?? 0 },
       uFlash: uniforms.uFlash,
       uInvViewProj: { value: new THREE.Matrix4() },
       uPrevViewProj: uniforms.uPrevVP,
@@ -1689,10 +1768,12 @@ ${
       vol.uniforms.uFrame.value = frame;
       draw(vol, raw);
       volSoft.uniforms.tVol.value = raw.texture;
+      volSoft.uniforms.tDepth.value = depth;
       // the page's taps, counted in the air's own pixels (its air is half the scene's size)
       volSoft.uniforms.uTexel.value.set(0.5 / raw.width, 0.5 / raw.height);
       draw(volSoft, out);
       vol.uniforms.tDepth.value = depthTexture;
+      volSoft.uniforms.tDepth.value = depthTexture;
       volSoft.uniforms.tVol.value = volRT.texture;
       volSoft.uniforms.uTexel.value.set(1 / SW, 1 / SH);
     },

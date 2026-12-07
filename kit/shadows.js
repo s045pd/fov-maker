@@ -286,10 +286,12 @@ if (directLight.visible && dot(geometryNormal, directLight.direction) > 0.0) {
   chunk += riverDirect(DIRECT, !ground);
   // At night the fill is a little light from a lit sky and falls off hard
   // between tall things; under an overcast sky it is nearly all the light
-  // there is, and a point gets the share of the sky it sees.
+  // there is, and a point gets the share of the sky it sees. (A night whose
+  // whole sky glows, as a dust storm's or low cloud's does over a town, asks
+  // for the overcast's share: config.js WORLD.skyFill "overcast".)
   chunk += `
 #if defined( RE_IndirectDiffuse )
-  irradiance *= ${DAY ? "fvSky" : "fvSky * fvSky * fvSky"};${RIVER_GLSL ? "\n  irradiance += fv_riverMist(fvWp, fvWn);" : ""}
+  irradiance *= ${DAY || WORLD.skyFill === "overcast" ? "fvSky" : "fvSky * fvSky * fvSky"};${RIVER_GLSL ? "\n  irradiance += fv_riverMist(fvWp, fvWn);" : ""}
 #endif`;
   shader.fragmentShader = shader.fragmentShader
     .replace("void main() {", `uniform int uFvChan[${SM.lights}]; uniform float uLKind[${SM.lights}];\n${COOKIE_GLSL}\n${ground ? GROUND_GLSL : HM_GLSL + SM_GLSL}\n${RIVER_GLSL}${ground ? "" : RIVER_SHADE_GLSL}\n${DAY ? (ground ? GROUNDVIS_GLSL : shader.fragmentShader.includes("float fv_canH(") ? "" : CANOPY_GLSL) : ""}\nvoid main() {`)
