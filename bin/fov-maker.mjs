@@ -9,12 +9,14 @@
 //   npx fov-maker serve [folder]          walk the project's scenes in a browser (--port 5180)
 //   npx fov-maker install                 only the skill, into ./.claude/skills/fov-maker-v2
 //   npx fov-maker install --global        into ~/.claude/skills/fov-maker-v2
+//   npx fov-maker install --for codex     into ./.agents/skills/fov-maker-v2 (Codex, Gemini CLI)
 //   npx fov-maker install --dir <folder>  into <folder>/fov-maker-v2
 //   npx fov-maker where                   the folder this package holds the skill in
 //   npx fov-maker --version | --help
 //
 // --force replaces what is there already; --name <name> picks another
-// folder name for the skill. Nothing runs at install time but `vendor`,
+// folder name for the skill; --for claude|codex|gemini picks the agent whose
+// folder init and install write to. Nothing runs at install time but `vendor`,
 // which a project made by init runs after `npm install`.
 import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";
 import os from "node:os";
@@ -80,7 +82,23 @@ const value = (name) => {
   const i = argv.indexOf(`--${name}`);
   return i >= 0 ? argv[i + 1] : undefined;
 };
-const given = new Set([value("dir"), value("name"), value("port")].filter(Boolean));
+const given = new Set([value("dir"), value("name"), value("port"), value("for")].filter(Boolean));
+
+// Where each agent looks for a skill, in a project and in the home folder (their
+// own pages, read 2026-12-08): Claude Code in .claude/skills/; Codex and Gemini
+// CLI both in .agents/skills/, so one copy serves the two.
+const AGENTS = {
+  claude: { folder: ".claude", name: "Claude Code", check: "it shows in /skills (run /reload-skills if it does not)" },
+  codex: { folder: ".agents", name: "Codex", check: "it shows in /skills, or type $ to mention it (restart Codex if it does not)" },
+  gemini: { folder: ".agents", name: "Gemini CLI", check: "it shows in /skills list (run /skills reload in a session that was already open)" },
+};
+/** The agent --for names (Claude Code when none is named). */
+function agent() {
+  const name = (value("for") ?? "claude").toLowerCase();
+  if (AGENTS[name]) return AGENTS[name];
+  console.error(`--for ${name}: not one of ${Object.keys(AGENTS).join(", ")} (--dir <folder> installs anywhere else)`);
+  process.exit(1);
+}
 const [command, target] = argv.filter((a) => !a.startsWith("-") && !given.has(a));
 
 const HELP = `fov-maker ${version}: walkable first-person scenes that look filmed
@@ -95,6 +113,8 @@ const HELP = `fov-maker ${version}: walkable first-person scenes that look filme
   npx fov-maker install --dir <folder>  into <folder>/fov-maker-v2
   npx fov-maker where                   where this package keeps the skill
 
+  --for <agent>    claude (the default): .claude/skills/; codex or gemini:
+                   .agents/skills/, which Codex and Gemini CLI both read
   --force          replace what is there already
   --name <name>    another folder name for the skill (it calls itself fov-maker-v2)
 
@@ -152,7 +172,7 @@ function init(dir) {
   }
   writeFileSync(pj, `${JSON.stringify(pkg, null, 2)}\n`);
   // the skill, where a coding agent finds it
-  const skill = path.join(dir, ".claude", "skills", value("name") || "fov-maker-v2");
+  const skill = path.join(dir, agent().folder, "skills", value("name") || "fov-maker-v2");
   const fresh = installSkill(skill, flag("force"));
   const rel = (p) => path.relative(process.cwd(), p) || ".";
   console.log(`A project for fov-maker-v2 ${version} in ${rel(dir)}
@@ -219,7 +239,8 @@ async function serve(dir) {
   const scenes = existsSync(demos) ? readdirSync(demos).filter((n) => !n.startsWith("_") && existsSync(path.join(demos, n, "index.html"))) : [];
   console.log(`Serving ${path.relative(process.cwd(), path.join(dir, "public")) || "public"} at ${s.origin} (Ctrl-C stops it)`);
   for (const n of scenes) console.log(`  ${s.origin}/demos/${n}/`);
-  if (!scenes.length) console.log("  no scenes yet: node .claude/skills/fov-maker-v2/scripts/new-scene.mjs my-scene");
+  const skill = [".claude", ".agents", ".gemini"].map((f) => `${f}/skills/fov-maker-v2`).find((f) => existsSync(path.join(dir, f))) ?? "<skill>";
+  if (!scenes.length) console.log(`  no scenes yet: node ${skill}/scripts/new-scene.mjs my-scene`);
 }
 
 if (flag("version") || flag("v")) {
@@ -235,18 +256,20 @@ if (flag("version") || flag("v")) {
 } else if (command === "serve") {
   await serve(path.resolve(target ?? "."));
 } else if (command === "install") {
-  const base = value("dir") ? path.resolve(value("dir")) : path.join(flag("global") ? os.homedir() : process.cwd(), ".claude", "skills");
+  const who = agent();
+  const base = value("dir") ? path.resolve(value("dir")) : path.join(flag("global") ? os.homedir() : process.cwd(), who.folder, "skills");
   const into = path.join(base, value("name") || "fov-maker-v2");
   if (!installSkill(into, flag("force"))) {
     console.error(`${into} is there already: run again with --force to replace it`);
     process.exit(1);
   }
   console.log(`fov-maker-v2 ${version} installed in ${into}
-
+${value("dir") && !value("for") ? "" : `\nIn ${who.name}, ${who.check}.\n`}
 Its scripts run inside a project that serves its scenes: the folder whose
 public/demos/ they live in, with three.js in public/vendor/ and the demo
-stage and headset runtime in public/demos/_shared/ (FOV_APP=<folder> names
-it). npx fov-maker init makes one. Start with ${path.join(into, "SKILL.md")}.`);
+stage and headset runtime in public/demos/_shared/. npx fov-maker init makes
+one. Run the scripts from that folder, or name it with FOV_APP=<folder>.
+Start with ${path.join(into, "SKILL.md")}.`);
 } else {
   console.error(`unknown command: ${command}\n\n${HELP}`);
   process.exit(1);

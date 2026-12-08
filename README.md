@@ -182,7 +182,7 @@ node .claude/skills/fov-maker-v2/scripts/new-scene.mjs my-first-place
 npx fov-maker serve                 # http://127.0.0.1:5180/demos/my-first-place/
 ```
 
-`init` writes a small host: the stage and headset runtime every scene loads (`public/demos/_shared/`), a static server with the headers a scene expects, and the skill itself in `.claude/skills/fov-maker-v2`, where Claude Code and other agents find it. `npm install` runs `fov-maker vendor` after it, which copies three.js r186 and the four typefaces the pages use into `public/vendor/`. Nothing is fetched from a CDN when a scene runs.
+`init` writes a small host: the stage and headset runtime every scene loads (`public/demos/_shared/`), a static server with the headers a scene expects, and the skill itself in `.claude/skills/fov-maker-v2`, where Claude Code finds it (`init --for codex` or `--for gemini` puts it in `.agents/skills/fov-maker-v2` instead, for Codex and Gemini CLI). `npm install` runs `fov-maker vendor` after it, which copies three.js r186 and the four typefaces the pages use into `public/vendor/`. Nothing is fetched from a CDN when a scene runs.
 
 Before it is on npm, or to work on the skill itself, run it from a clone; `init` then makes the project depend on that folder:
 
@@ -191,15 +191,37 @@ git clone <this repository> fov-maker
 node fov-maker/bin/fov-maker.mjs init my-scenes
 ```
 
-Already have a site with its own `public/demos/`? Add only the skill:
+### Into your agent
+
+The skill is one folder, `fov-maker-v2`, with `SKILL.md` at its top: the [Agent Skills](https://agentskills.io) format, which each agent reads from a folder of its own. `npx fov-maker install` copies it there, for the project you are in or for every project on this machine (`--global`). Already have a site with its own `public/demos/`? This is all it needs.
+
+| Agent | This project | Every project on this machine | To see it there |
+|---|---|---|---|
+| Claude Code | `npx fov-maker install` | `npx fov-maker install --global` | `/skills` |
+| Codex (CLI, IDE extension, app) | `npx fov-maker install --for codex` | `npx fov-maker install --for codex --global` | `/skills`, or type `$` |
+| Gemini CLI | `npx fov-maker install --for gemini` | `npx fov-maker install --for gemini --global` | `/skills list` |
+| Claude app (web and desktop) | a ZIP, uploaded: [the Claude app](#the-claude-app) | the same upload | Customize > Skills |
+| Any other agent that reads skills from a folder | `npx fov-maker install --dir <that folder>` | | |
+
+Where it lands: Claude Code reads `.claude/skills/` in the project and `~/.claude/skills/` in your home folder. Codex and Gemini CLI both read `.agents/skills/` and `~/.agents/skills/`, so `--for codex` and `--for gemini` write to the same place and one copy serves both (the same as `--dir .agents/skills`, or `--dir ~/.agents/skills` for every project).
+
+Claude Code and Codex notice a new skill without a restart; if it does not show, run `/reload-skills` in Claude Code, or restart Codex. Gemini CLI looks when a session starts; in one already open, run `/skills reload`. Then ask for a place in a line, "a chest-cam walk through a harbour at 3 a.m. in the rain", or call the skill by name: `/fov-maker-v2` in Claude Code, `$fov-maker-v2` in Codex.
+
+A copy installed for every project has no project around it, so its scripts take the project from the folder they are run in: run them from the one `init` made, or name it with `FOV_APP=<folder>`.
+
+#### The Claude app
+
+The Claude app, on the web and on the desktop, takes a skill as a ZIP with the skill's folder at its top. Make one:
 
 ```bash
-npx fov-maker install            # into ./.claude/skills/fov-maker-v2
-npx fov-maker install --global   # into ~/.claude/skills/fov-maker-v2, for every project
-npx fov-maker install --dir path # anywhere else an agent reads skills from
+npx fov-maker install --dir .                                          # writes ./fov-maker-v2
+zip -r fov-maker-v2.zip fov-maker-v2                                   # macOS, Linux
+Compress-Archive -Path fov-maker-v2 -DestinationPath fov-maker-v2.zip  # Windows PowerShell
 ```
 
-**Updating.** A newer version replaces the skill's copy in the project; nothing else changes:
+Turn on code execution first: "Create and edit files" in Settings > Capabilities (on a Team or Enterprise plan it is turned on for everyone under Organization settings > Plugins & skills). Then upload the ZIP under Customize > Skills: **+**, then **Create skill**, then **Upload a skill**. A skill turned on there also loads in Claude Code signed in with the same Claude account. In the app, Claude follows the skill in its own sandbox; the scripts that draw, check and time a scene want Node 20, Playwright's Chromium and the project `init` makes, so for the whole loop use an agent that runs on your own machine.
+
+**Updating.** A newer version replaces the skill's copy; nothing else changes. Give `install` the same `--for` and `--global` it was installed with, and upload a new ZIP to the Claude app:
 
 ```bash
 npm install fov-maker@latest && npx fov-maker install --force    # from npm
