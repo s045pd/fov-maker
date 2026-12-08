@@ -1,7 +1,7 @@
 {
   "poweredBy": "https://skillbay.dev",
   "name": "fov-maker",
-  "version": "2.0.0",
+  "version": "2.1.0",
   "description": "An agent skill for walkable first-person \"chest cam\" three.js scenes that pass for real footage: a camera body, lamps in real units, light in the air, rain, wet ground, VR with an Xbox pad, a line drawing agreed before anything is lit, and the checks that hold it.",
   "keywords": [
     "agent-skill",

@@ -49,10 +49,10 @@ A small waterproof action camera strapped to the chest of someone walking a plac
 
 ## The gallery
 
-Seven places made with this method. Each one plays in the browser: click a picture to walk it.
+Eight places made with this method. Each one plays in the browser: click a picture to walk it.
 
 <p align="center">
-  <img src="media/hero.webp" width="100%" alt="Seven places walked with FOV Maker: a container port in a typhoon, a polar station in a whiteout, a mountain forest by night vision, a ruined town on a glowing river, a fortress over lava, a royal capital in fog and a wood of glowing mushrooms">
+  <img src="media/hero.webp" width="100%" alt="Eight places walked with FOV Maker: a container port in a typhoon, a polar station in a whiteout, a mountain forest by night vision, a ruined town on a glowing river, a fortress over lava, a royal capital in fog, a wood of glowing mushrooms and a port city on Mars in a dust storm">
 </p>
 
 <table>
@@ -113,12 +113,16 @@ Seven places made with this method. Each one plays in the browser: click a pictu
       <p><a href="https://skillbay.dev/demos/glowing-mushroom-forest/"><b>Walk it</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://skillbay.dev/skills/glowing-mushroom-forest">The scene</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="media/scenes/glowing-mushroom-forest.mp4">Video</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="media/scenes/glowing-mushroom-forest.jpg">Still</a></p>
     </td>
     <td width="50%" valign="top">
-      <h3>How it was made</h3>
-      <p>The mushroom wood is the worked example below, step by step: the questions at the brief, the drawing in lines and the walk in lines that were agreed before anything was lit, fourteen lookdev rounds, and the checks.</p>
-      <p><a href="#your-first-scene"><b>Your first scene</b></a></p>
+      <a href="https://skillbay.dev/demos/mars-colony-city/"><img src="media/scenes/mars-colony-city.webp" width="100%" alt="Mars Colony City: a road lamp on a dusty boulevard between market vaults and habitat towers, a six-wheeled rover in the dust"></a>
+      <h3>Mars Colony City</h3>
+      <sub>22:40&nbsp;·&nbsp;a local dust storm&nbsp;·&nbsp;pooled road lamps and a ship's engines&nbsp;·&nbsp;15 lookdev rounds, then eight of notes</sub>
+      <p>A working port city on Mars, walked in a pressure suit: market vaults, habitat towers joined by bridges, greenhouses under pink lamps. Every four minutes a ship drops out of the dust, brakes all the way down onto a tower's arms, and the dust it raises hides the town.</p>
+      <p><a href="https://skillbay.dev/demos/mars-colony-city/"><b>Walk it</b></a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="https://skillbay.dev/skills/mars-colony-city">The scene</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="media/scenes/mars-colony-city.mp4">Video</a>&nbsp;&nbsp;·&nbsp;&nbsp;<a href="media/scenes/mars-colony-city.jpg">Still</a></p>
     </td>
   </tr>
 </table>
+
+**How it was made.** The mushroom wood is the worked example below, step by step: the questions at the brief, the drawing in lines and the walk in lines that were agreed before anything was lit, fourteen lookdev rounds, and the checks. See [Your first scene](#your-first-scene). The Mars city was the first made by someone who installed the skill from this repository, and what it lacked went back into the kit.
 
 <br>
 
@@ -304,6 +308,7 @@ test/           the skill's own quick tests, a few seconds without a browser: np
 | Lava Black Fortress | 10 | not timed |
 | Foggy Royal Capital | 3 after a blockout | 14.6 to 18.3 ms at its top level, 2387 × 1550 |
 | Glowing Mushroom Forest | 14, blind critic | 21 to 23 ms at its top level, 2387 × 1550; 18 to 20 ms on the level below |
+| Mars Colony City | 15, blind critic, then eight rounds of notes from walking it | 9 to 14 ms at 1516 × 1074, 12.5 to 14 in the thick of the dust |
 
 Every number has its source in [`references/scenes.md`](references/scenes.md), with what each place taught the kit.
 
