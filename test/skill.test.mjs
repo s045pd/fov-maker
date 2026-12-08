@@ -10,7 +10,7 @@
 //   npm test        (node --test test/skill.test.mjs)
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -121,6 +121,38 @@ test("init starts a project that can be installed from a clone, and the skill it
   for (const host of ["public/demos/_shared/stage.js", "public/demos/_shared/xr.js", "public/demos/_shared/xr-runtime.js", "scripts/showcase/static-server.mjs", "lib/showcase-policy.mjs"]) assert.ok(existsSync(path.join(dir, host)), `${host} is written`);
   const installed = path.join(dir, ".claude", "skills", "fov-maker-v2");
   for (const part of ["SKILL.md", "LICENSE", "package.json", "kit/scene.js", "modules", "references/sound.md", "scripts/make-sounds.mjs"]) assert.ok(existsSync(path.join(installed, part)), `the installed skill has ${part}`);
+});
+
+test("--for puts the skill where Codex and Gemini CLI read it, and a skill installed for every project finds the project it is run in", () => {
+  const root = realpathSync(mkdtempSync(path.join(tmpdir(), "fov-test-")));
+  const home = path.join(root, "home");
+  const proj = path.join(root, "proj");
+  const run = (args, cwd = root) => spawnSync(process.execPath, args, { encoding: "utf8", cwd, env: { ...process.env, HOME: home, USERPROFILE: home, FOV_APP: "" } });
+  const cli = (...args) => run([path.join(SKILL, "bin", "fov-maker.mjs"), ...args], proj);
+  assert.equal(run([path.join(SKILL, "bin", "fov-maker.mjs"), "init", proj, "--for", "codex"]).status, 0);
+  assert.ok(existsSync(path.join(proj, ".agents", "skills", "fov-maker-v2", "SKILL.md")), "init --for codex puts the skill in .agents/skills/");
+  assert.ok(!existsSync(path.join(proj, ".claude")), "and nowhere else");
+  const global = cli("install", "--for", "gemini", "--global");
+  assert.equal(global.status, 0, global.stderr);
+  const skill = path.join(home, ".agents", "skills", "fov-maker-v2");
+  assert.ok(existsSync(path.join(skill, "scripts", "lib.mjs")), "--global --for gemini installs into ~/.agents/skills/");
+  assert.match(global.stdout, /\/skills list/, "and says how Gemini CLI shows it");
+  const wrong = cli("install", "--for", "someone");
+  assert.equal(wrong.status, 1);
+  assert.match(wrong.stderr, /not one of claude, codex, gemini/);
+  // lib.mjs takes playwright and sharp from the project; stand-ins are enough to find the host
+  for (const dep of ["playwright", "sharp"]) {
+    mkdirSync(path.join(proj, "node_modules", dep), { recursive: true });
+    writeFileSync(path.join(proj, "node_modules", dep, "package.json"), JSON.stringify({ name: dep, main: "index.js" }));
+    writeFileSync(path.join(proj, "node_modules", dep, "index.js"), "module.exports = { chromium: {} };\n");
+  }
+  const where = (cwd) => run(["--input-type=module", "-e", "const l = await import(process.argv[1]); console.log(JSON.stringify({ app: l.APP, repo: l.REPO }));", pathToFileURL(path.join(skill, "scripts", "lib.mjs")).href], cwd);
+  const found = where(path.join(proj, "public"));
+  assert.equal(found.status, 0, found.stderr);
+  assert.deepEqual(JSON.parse(found.stdout), { app: proj, repo: proj }, "run from inside the project, the skill in the home folder finds it, and writes paths from it");
+  const lost = where(root);
+  assert.notEqual(lost.status, 0, "run from outside any project, it stops");
+  assert.match(lost.stderr, /FOV_APP/, "and says how to name the project");
 });
 
 // ---- make-sounds.mjs ----------------------------------------------------------------

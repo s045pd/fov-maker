@@ -9,7 +9,7 @@ description: How to make a walkable first-person "chest cam" three.js scene that
 
 A small waterproof action camera strapped to the chest of someone walking a place: that is the whole look. Seven scenes have been made with this method: a container terminal in a typhoon, a polar station in a daytime whiteout, a mountain forest at 2 a.m. by headlamp and night vision, a ruined city on a glowing river, a black fortress over lava, a walled capital in fog, and a wood of glowing mushrooms ([references/scenes.md](references/scenes.md)). Every rule below was paid for by one of them.
 
-Paths are relative to this skill's folder, written `<skill>` in commands (`.claude/skills/fov-maker-v2` after `npx fov-maker init` or `install`). This page is the map and the procedure; the detail is in `references/`, read when a step points there.
+Paths are relative to this skill's folder, written `<skill>` in commands (`.claude/skills/fov-maker-v2` after `npx fov-maker init` or `install`, `.agents/skills/fov-maker-v2` with `--for codex` or `--for gemini`). Run the scripts from the project that serves the scenes, or name it with `FOV_APP`. This page is the map and the procedure; the detail is in `references/`, read when a step points there.
 
 ## What it gives you
 

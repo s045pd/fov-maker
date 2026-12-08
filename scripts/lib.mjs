@@ -10,19 +10,36 @@ import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
 export const SKILL = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-export const REPO = path.resolve(SKILL, "..", "..", "..");
+// Three folders up: the project, when the skill sits in its .claude/skills/,
+// .agents/skills/ or .gemini/skills/.
+const ABOVE = path.resolve(SKILL, "..", "..", "..");
+const looks = (d) => existsSync(path.join(d, "public", "demos", "_shared")) && existsSync(path.join(d, "package.json"));
 // The host app: the folder whose public/demos/ the scenes live in, with the
 // site's shared stage in public/demos/_shared/ and three.js in public/vendor/.
-// FOV_APP names it; otherwise it is the repository itself or the first folder
-// in it that looks like one.
+// FOV_APP names it. Otherwise it is the project the skill sits in; for a skill
+// installed for every project (~/.claude/skills/, ~/.agents/skills/), which has
+// no project around it, the folder the script is run from or the nearest one
+// above that looks like one; last, the first folder beside the skill's own
+// repository's top that looks like one.
 export const APP = (() => {
   if (process.env.FOV_APP) return path.resolve(process.env.FOV_APP);
-  const looks = (d) => existsSync(path.join(d, "public", "demos", "_shared")) && existsSync(path.join(d, "package.json"));
-  if (looks(REPO)) return REPO;
-  const found = readdirSync(REPO, { withFileTypes: true }).find((e) => e.isDirectory() && looks(path.join(REPO, e.name)));
-  if (!found) throw new Error("no host app: set FOV_APP to the folder that holds public/demos/");
-  return path.join(REPO, found.name);
+  if (looks(ABOVE)) return ABOVE;
+  for (let d = process.cwd(); ; d = path.dirname(d)) {
+    if (looks(d)) return d;
+    if (path.dirname(d) === d) break;
+  }
+  let found;
+  try {
+    found = readdirSync(ABOVE, { withFileTypes: true }).find((e) => e.isDirectory() && looks(path.join(ABOVE, e.name)));
+  } catch {
+    // a folder that cannot be read holds no host
+  }
+  if (!found) throw new Error("no host app: run this from the project `npx fov-maker init` made, or set FOV_APP to the folder that holds public/demos/");
+  return path.join(ABOVE, found.name);
 })();
+// Where the paths in messages are written from: the repository the skill sits
+// in, or the host itself when the skill is installed somewhere else.
+export const REPO = APP === ABOVE || path.dirname(APP) === ABOVE ? ABOVE : APP;
 export const KIT = path.join(SKILL, "kit");
 
 // the app's own dependencies, so the skill installs nothing
