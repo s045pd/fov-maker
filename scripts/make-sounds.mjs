@@ -130,12 +130,31 @@ async function api(pathname, init = {}) {
 export const requestOf = (s) => ({ text: s.prompt, duration_seconds: s.seconds, prompt_influence: s.influence ?? 0.5, ...(s.kind === "bed" ? { loop: true } : {}), model_id: SFX_MODEL });
 
 /** Take `n` of a sound: from the cache, or generated (and cached) when missing. */
+/** Where take `n` of a sound is kept: named by its request, so a changed brief is another file. */
+export function takeFile(cache, s, n) {
+  const hash = createHash("sha256").update(JSON.stringify({ ...requestOf(s), take: n })).digest("hex").slice(0, 12);
+  return path.join(cache, `${s.id}-${n}-${hash}.mp3`);
+}
+
+/**
+ * ffmpeg decodes, measures and cuts every take. Asked for once, before a take
+ * is read and before one is paid for; a list with nothing made yet is
+ * reported without it.
+ */
+let ffmpegFound = false;
+function needFfmpeg() {
+  if (ffmpegFound) return;
+  if (spawnSync("ffmpeg", ["-version"]).status !== 0) throw new Error("ffmpeg is not on the PATH: every take is decoded, measured and cut with it");
+  ffmpegFound = true;
+}
+
 async function take(cache, s, n, generate) {
   const request = requestOf(s);
-  const hash = createHash("sha256").update(JSON.stringify({ ...request, take: n })).digest("hex").slice(0, 12);
-  const file = path.join(cache, `${s.id}-${n}-${hash}.mp3`);
-  if (existsSync(file)) return file;
-  if (!generate) return null;
+  const file = takeFile(cache, s, n);
+  const made = existsSync(file);
+  if (!made && !generate) return null;
+  needFfmpeg();
+  if (made) return file;
   mkdirSync(path.dirname(file), { recursive: true });
   const response = await api("/v1/sound-generation?output_format=mp3_44100_192", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(request) });
   writeFileSync(file, Buffer.from(await response.arrayBuffer()));
@@ -169,6 +188,7 @@ function run(command, args, input) {
     child.stdout.on("data", (d) => out.push(d));
     child.stderr.on("data", (d) => err.push(d));
     child.on("close", (code) => (code === 0 ? resolve({ stdout: Buffer.concat(out), stderr: Buffer.concat(err).toString() }) : reject(new Error(`${command} exited ${code}: ${Buffer.concat(err).toString().slice(-400)}`))));
+    child.on("error", reject); // it could not be started at all
     child.stdin.on("error", () => {});
     child.stdin.end(input);
   });
@@ -802,9 +822,6 @@ async function main() {
   const only = valueOf("--only")?.split(",") ?? null;
   for (const id of only ?? []) if (!scene.sounds.some((s) => s.id === id)) throw new Error(`--only ${id}: no such sound in ${rel(list)}`);
   const built = await build(scene, { cache, generate: argv.includes("--generate"), heard: argv.includes("--hear"), only });
-  // ffmpeg only when there is a take to decode, measure and cut: a list with
-  // nothing made yet is reported without it
-  if (built.some(({ takes }) => takes.some((t) => t.file !== null)) && spawnSync("ffmpeg", ["-version"]).status !== 0) throw new Error("ffmpeg is not on the PATH: every take is decoded, measured and cut with it");
   let short = 0;
   for (const { sound: s, takes, ships, short: missing } of built) {
     console.log(`\n${s.id} (${s.kind}): ${ships.length} of ${takes.length} takes ship${missing > 0 ? `, ${missing} short` : ""}`);

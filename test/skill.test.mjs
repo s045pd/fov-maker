@@ -183,11 +183,23 @@ test("make-sounds: the list --init writes is one it reads, and a list that could
   assert.equal(scene.pack, "my-place-sound");
   assert.deepEqual([...new Set(scene.sounds.map((s) => s.kind))].sort(), ["bed", "call", "shot", "steps"], "one entry of each kind to write over");
   assert.notEqual(node([script, "my-place", "--init"], { FOV_APP: app }).status, 0, "a list that is there is never written over");
-  // nothing is asked of the API without --generate: every take is reported as not made, and no pack is written
-  const dry = node([script, "my-place"], { FOV_APP: app, ELEVENLABS_API_KEY: "" });
+  // nothing is asked of the API without --generate: every take is reported as not made, and no pack is written.
+  // It needs no ffmpeg for that (a machine that only runs these tests has none): the PATH here is an empty folder.
+  const bare = { FOV_APP: app, ELEVENLABS_API_KEY: "", PATH: mkdtempSync(path.join(tmpdir(), "fov-test-")) };
+  const dry = node([script, "my-place"], bare);
   assert.notEqual(dry.status, 0);
   assert.match(dry.stdout, /not made yet: pass --generate/);
   assert.ok(!existsSync(path.join(app, "public")), "no pack while a sound is short of takes");
+  // without ffmpeg, a take is neither paid for nor read: one line says why, before the API is asked for anything
+  const unpaid = node([script, "my-place", "--generate"], bare);
+  assert.notEqual(unpaid.status, 0);
+  assert.equal(unpaid.stderr.trim(), "ffmpeg is not on the PATH: every take is decoded, measured and cut with it");
+  const kept = sounds.takeFile(path.join(app, ".cache", "fov-sounds", "my-place"), scene.sounds[0], 1);
+  mkdirSync(path.dirname(kept), { recursive: true });
+  writeFileSync(kept, "a take made earlier");
+  const unread = node([script, "my-place"], bare);
+  assert.notEqual(unread.status, 0);
+  assert.equal(unread.stderr.trim(), "ffmpeg is not on the PATH: every take is decoded, measured and cut with it");
   const entry = scene.sounds[0];
   for (const [what, bad] of [
     ["a pack outside the shared folder", { pack: "../demos", sounds: [] }],
