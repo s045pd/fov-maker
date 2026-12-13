@@ -68,6 +68,8 @@ The sheet is the plan from above with each thing's outline, name and height, eve
 
 ## 3. Drawing it
 
+Use the same Playwright build and vendored fonts when drawing and checking a place. The scripts disable Chromium font hinting so a desktop setting cannot move the traced edges of a sign. If an earlier drawing relied on system hinting, use `FOV_FONT_HINTING=system` on its original host for both steps. Compare the original source in that environment before attributing changes in lettering to modelling.
+
 ```bash
 node <skill>/scripts/sketch.mjs <slug>              # the sheet
 node <skill>/scripts/sketch.mjs <slug> --walk       # and the walk, as a line animatic (walk.mp4)

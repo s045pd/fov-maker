@@ -45,7 +45,7 @@ What does **not** need detail: anything the walk cannot get within ten metres of
 
 After the second scene shipped, the first thing found wanting in it was the **materials**: what each object looked to be made of. Close-ups a metre from each object showed why: every bucket wore the same rust and grime, so a tarp, a tyre and a fuel tank were the same stuff in different colours, all perfectly smooth; and snow on things faded in over half a metre like camouflage, where real snow ends in a ragged line of grains and stands proud of the surface.
 
-So every `paintMaterial` bucket says what it is (`kind`, from `KIND` in `materials.js`), and the shared program gives each kind its own fine detail, worked out per pixel from the world position (no image files):
+So every `paintMaterial` bucket says what it is (`kind`, from `KIND` in `materials.js`), and the shader gives each kind its own fine detail, worked out per pixel from the world position (no image files):
 
 | Kind | What it adds |
 | --- | --- |
@@ -58,6 +58,12 @@ So every `paintMaterial` bucket says what it is (`kind`, from `KIND` in `materia
 | `plastic` (and fibreglass) | A fine chalky skin, slow waves in the moulding |
 | `snow` (drifts modelled as meshes) | Grains, wind ripples, lumps |
 | `concrete` | Aggregate in the face, pits left by air bubbles, grime instead of rust |
+| `plaster` | Limewash, patches of exposed substrate and salts at the foot of the wall |
+| `brass` | Warm reflections, dull green oxide and polished wear |
+| `bone` | Ivory, porous hollows and fibres on curved surfaces |
+| `tile` | Glaze and recessed grout laid out in metres |
+
+See [Colour and surface response](materials.md) for the defaults, how to position runoff at a fitting and how to check a palette in the finished frame.
 
 Each detail is a height in metres (`fv_h`) that bends the normal the way a bump map does: from how it changes between a pixel and its neighbours, so one evaluation a pixel (`BUMP`, after `normal_fragment_maps`). Two rules keep it honest:
 

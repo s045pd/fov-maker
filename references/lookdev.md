@@ -81,6 +81,8 @@ The forest's six frames and six close-ups were all taken with the headlamp on, a
 
 ## 2. Render a round
 
+For a colour comparison add [`--swatches regions.json`](materials.md#measure-a-fixed-shot). Keep the view, time, light state and image size fixed across rounds. The same rendered pixels supply the measurements in `round.json`.
+
 ```bash
 node <skill>/scripts/lookdev.mjs <slug> \
   --brief "a chest-mounted action camera, at <the place, the hour, the weather, what stands there>"

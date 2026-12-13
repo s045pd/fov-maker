@@ -319,6 +319,14 @@ test/           the skill's own quick tests, a few seconds without a browser: np
 
 <br>
 
+## Colour and materials
+
+[Choose how each surface catches the light](references/materials.md). The kit includes lime plaster, glazed tiles, brass and bone. Place a streak beneath a bracket or a puddle beneath a roof leak. A flat floor can carry stone chips and a metal inlay. All of these are drawn in code.
+
+Keep the same camera and lights across two rounds. Pass `--swatches regions.json` to `scripts/lookdev.mjs` to compare colour, luma and clipping on the same named patches in both frames.
+
+From a source checkout, `FOV_APP=/path/to/project node --test test/surfaces.mjs` renders small panels in Chromium. It checks that changing tile dimensions affects the image and that runoff stays on the correct side of a wall. Use a project with the browser and vendor files installed.
+
 ## By the numbers
 
 | Scene | Lookdev rounds | Frame time, hand-timed on an Apple-silicon laptop |

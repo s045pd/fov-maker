@@ -253,3 +253,47 @@ test("make-sounds: a pack's modules say whose bytes are whose, and a part too bi
   assert.deepEqual(parts.calls.SOUNDS.map((s) => `${s.name}:${s.kind}`), ["owl:call", "owl:call", "lamp:shot"]);
   assert.deepEqual(parts.steps.SOUNDS.map((s) => s.foot), ["left", "right", "left"], "left and right in turn, as they were walked");
 });
+
+// Material review uses the same rectangle on each frame and stores the
+// actual samples, so a painted wall can move in colour at constant luma.
+test("swatches: two equal-luma paints remain different and clipping is local", async () => {
+  const { readSwatches } = await import("../scripts/swatches.mjs");
+  const pixels = Uint8Array.of(
+    255, 0, 0,  0, 76, 0,  90, 91, 92,
+    255, 0, 0,  0, 76, 0,  94, 95, 96,
+  );
+  const { samples, pairs } = readSwatches(pixels, 3, 2, {
+    red: [0, 0, 1, 2], green: [1, 0, 1, 2], stone: [2, 0, 1, 2],
+  });
+  assert.deepEqual(samples.map(s => s.clipped), [1, 0, 0]);
+  assert.deepEqual(samples[2].rgb, [92, 93, 94]);
+  assert.equal(pairs.length, 3);
+  assert.equal(pairs[0].lumaGap, 0);
+  assert.ok(pairs[0].deltaE76 > 80);
+  assert.deepEqual(pairs[1].names, ["red", "stone"]);
+});
+
+test("swatches: D65 endpoints and median over pixels, independent of RGB medians", async () => {
+  const { readSwatches } = await import("../scripts/swatches.mjs");
+  const grey = Uint8Array.of(0,0,0, 255,255,255);
+  const { pairs } = readSwatches(grey, 2, 1, { black: [0,0,1,1], white: [1,0,1,1], rest: [0,0,1,1] });
+  assert.equal(pairs[0].deltaE76, 100);
+  assert.equal(pairs[1].deltaE76, 0);
+  const colours = Uint8Array.of(255,0,0, 0,255,0, 0,0,255);
+  const { samples: [s] } = readSwatches(colours, 3, 1, { wall: [0,0,3,1] });
+  assert.deepEqual(s.rgb, [0,0,0]);
+  assert.equal(s.luma, 54);
+});
+
+test("swatches: reject the wrong frame, empty or out-of-bounds boxes and non-RGB data", async () => {
+  const { swatchPlan, readSwatches } = await import("../scripts/swatches.mjs");
+  const spec = { size: [8,8], shots: { 2: { base: [0,0,8,8] } } };
+  assert.equal(swatchPlan(spec, 8, 8), spec.shots);
+  assert.throws(() => swatchPlan(spec, 8, 9), /size/);
+  assert.throws(() => swatchPlan({ size: [8,8], shots: {} }, 8, 8), /shots/);
+  for (const box of [[], null, [-1,0,1,1], [0,0,0,1], [0,0,1,9], [7,0,2,1], [0,.5,1,1]])
+    assert.throws(() => swatchPlan({ size: [8,8], shots: { 1: { wall: box } } }, 8, 8), /wall/);
+  assert.throws(() => readSwatches(new Uint8Array(4), 1, 1, { test: [0,0,1,1] }), /RGB/);
+  assert.throws(() => readSwatches(new Float32Array(3), 1, 1, { test: [0,0,1,1] }), /RGB/);
+  assert.throws(() => swatchPlan({ ...spec, size: [8.5, 8] }, 8.5, 8), /size/);
+});

@@ -160,7 +160,7 @@ Splash crowns are rings of droplets, on the ground and on blocker roofs, within 
 
 ## 7. Wet ground
 
-Water does most of the work on the ground, and it is where the lamps come back into the frame.
+Water does most of the work on the ground, and it is where the lamps come back into the frame. For a roof leak, terrazzo or metal inlay, see [where water collects](materials.md#put-water-where-it-can-collect). For a lamp visible in the mirror through a wall, check the footprint of the blocker and try `surface.sealReflections`.
 
 - Soaked concrete darkens far more than asphalt. A film of water covers nearly everything, so roughness is low with patchy gloss; puddles in the low spots are almost mirrors.
 - Reflections come from a half-size planar mirror, offset by the surface normal, blurred with roughness and stretched downward in ten taps, so each lamp becomes a long broken streak.

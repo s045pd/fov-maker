@@ -294,7 +294,8 @@ async function build() {
   uniforms.tHM.value = buildHeightmap(BLOCKERS, TERRAIN ? (place.terrainAt ?? place.heightAt) : null);
   // (snow hands nothing back as a mirror: by day the mirror is never drawn,
   // and kept the least size there is)
-  const mirror = createMirror(renderer, SNOWY || TERRAIN ? 0.01 : quality === "low" ? 0.33 : 0.5);
+  const footings = !SNOWY && !TERRAIN && PLACE.surface?.sealReflections ? BLOCKERS : [];
+  const mirror = createMirror(renderer, SNOWY || TERRAIN ? 0.01 : quality === "low" ? 0.33 : 0.5, scene, footings);
   const snowGround = SNOWY && !TERRAIN ? buildSnowGround({ scene, env, uniforms, renderer, quality, surface: PLACE.surface }) : null;
   const ground = TERRAIN ? place.ground : snowGround ? snowGround.mesh : buildGround({ scene, env, mirror, uniforms, renderer, quality, surface: PLACE.surface });
   mark("ground");

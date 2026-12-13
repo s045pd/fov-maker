@@ -135,7 +135,7 @@ Real dimensions at the top of each module; things resting the way they really re
 In this order, each judged in lookdev rounds:
 
 1. **Light.** Each lamp's strength from the lux it puts on the ground (`candelaFor(lux, height)`), its fitting and throw. Judged for light alone: bright pools, dark gaps, a shadow for every big thing, no even fill. Every large jump in realism so far came from light ([references/light-air-water.md](references/light-air-water.md)). A lamp that must move is drawn again in red; that drawing's yes is enough.
-2. **What each thing is made of** (`KIND`, paint, wear, wet), judged in close-ups a metre or two away.
+2. **Colour and materials.** Keep the approved camera and light fixed. Pick a quiet field, the subject and a small accent that belong to the place. Compare them in the same wide frame, then from a metre or two away as the light grazes them. Set `KIND`, roughness and metalness for the actual substance. Trace stains to a fixture and water to a low point. Check each state of a handheld light. Use fixed patches in `lookdev --swatches` when colours merge or highlights burn out ([materials.md](references/materials.md)).
 3. **What glows**: every lit glass, window and flame is `lampMaterial`; anything hot takes a black body's colour.
 4. **The air and the weather**: rain or snow, wind and what it moves, water or dust on the lens, the ground wet or dry; by day the haze over `WEATHER.airNear`; under a night sky that glows, the sky, the air's glow and the fill set as one light; a cloud thick enough to hide a building ([light-air-water.md](references/light-air-water.md#5-light-in-the-air)).
 5. **The camera**, only for what this place changes on a real camera ([references/camera-body.md](references/camera-body.md)).
@@ -232,6 +232,7 @@ What a scene costs is its turns times what is in context, not the size of this f
 | [references/kit.md](references/kit.md) | starting a scene: the files, `config.js`, `scene.js`, the modelling and lamp calls, `study()`, the address switches, the limits |
 | [references/modules.md](references/modules.md) | animals, people, steps and ramps, or a slope under lamps |
 | [references/light-air-water.md](references/light-air-water.md) | lamps and blockers; shadows, air, rain, the ground |
+| [references/materials.md](references/materials.md) | colour, plaster, tile, brass, bone, runoff, floor inlays and fixed colour samples |
 | [references/solid-and-detailed.md](references/solid-and-detailed.md) | modelling, materials, lettering, solids, the walk-through test |
 | [references/camera-body.md](references/camera-body.md) | a frame looks wrong and it might be the camera; tuning `BODY`; another device |
 | [references/lookdev.md](references/lookdev.md) | choosing the frames; every round |

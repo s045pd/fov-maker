@@ -176,7 +176,147 @@ const LAVA_FOOT = WORLD.river?.kind === "lava";
 
 /** What a bucket is made of, for paintMaterial's `kind`: each kind has its
  *  own fine detail (see FINISH below). */
-export const KIND = { paint: 0, metal: 1, rubber: 2, cloth: 3, wood: 4, glass: 5, plastic: 6, snow: 7, concrete: 8, stone: 9, dressed: 10 };
+export const KIND = {
+  paint: 0, metal: 1, rubber: 2, cloth: 3, wood: 4, glass: 5, plastic: 6, snow: 7,
+  concrete: 8, stone: 9, dressed: 10, plaster: 11, brass: 12, bone: 13, tile: 14,
+};
+
+// sRGB base, dry roughness, metal fraction. The new finishes share a second
+// program so an existing scene pays nothing for them.
+const STOCK = {
+  [KIND.plaster]: [0x939b8d, 0.88, 0],
+  [KIND.brass]: [0xdba85d, 0.27, 0.96],
+  [KIND.bone]: [0xdac8a8, 0.73, 0],
+  [KIND.tile]: [0x427770, 0.17, 0],
+};
+
+const SURFACE = /* glsl */ `
+{
+  vec3 a = abs(vNw);
+  vec2 p = a.y > 0.68 ? vWp2.xz : vec2(a.x > a.z ? vWp2.z : vWp2.x, vWp2.y);
+  vec2 q = mat2(.8,.6,-.6,.8) * p;
+  float age = clamp(uRust, 0., 1.);
+  float roof = fv_hmUnder(vWp2.xz);
+  float wet = uWet * (1. - step(.05, roof) * step(vWp2.y, roof - .02));
+  float broad = fv_fbm3(q * 1.47);
+  float speck = (fv_noise(q * 61. + broad) - .5) * fv_res(.024);
+  float grain = .5 + (fv_noise(q * 14.3 + broad) - .5) * fv_res(.093);
+  fv_r = roughness;
+
+  if (uKind < 11.5) {
+    // Plaster. Capillary rise stops at a salt line. Damp lime below it
+    // darkens, exposed sand in a chip catches less light than its rim.
+    float h = vWp2.y - (.12 + .71*broad + .08*grain + .035*speck);
+    float rising = (1. - smoothstep(-.22,.15,h)) * (1.-a.y) * age;
+    float salt = (1. - smoothstep(.009,.058+fv_fp,abs(h))) * fv_res(.14) * (1.-a.y) * age;
+    float grit = fv_fbm3(q*8.4 + broad*.48);
+    float crust = .28*broad + .27*grain + .21*fv_fbm3(p*vec2(7.,.87)) + .24*grit + .14*speck;
+    float flake = smoothstep(.534,.598,crust + .083*rising) * age;
+    float gritBand = (grit-.4375)*fv_res(.108);
+    diffuseColor.rgb *= (.44 + .55*broad + .21*grain + .30*grit + .26*speck);
+    diffuseColor.rgb *= 1.+.62*gritBand+.39*(grain-.5);
+    diffuseColor.rgb *= mix(vec3(1.),vec3(.39,.46,.35),rising);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.11,.077,.049)*(.56+.82*grain),flake);
+    diffuseColor.rgb += vec3(.082,.071,.053)*salt*(1.-flake);
+    fv_r = mix(fv_r,.96,flake) - .19*rising;
+    fv_h = (.003*grain+.003*grit-.004*flake+.001*salt)*fv_res(.1) + .001*speck;
+  } else if (uKind < 12.5) {
+    // Brass. A scoured edge reflects the room. Tarnish dulls it and an
+    // oxidised patch loses its metallic response as well as its gold.
+    float scuff = (fv_noise(p*vec2(3.,92.) + broad) - .5) * fv_res(.018);
+    float edge = smoothstep(4.,26.,length(fwidth(vNw))/max(fv_fp,.0001)) * fv_res(.06);
+    float stain = .68*broad + .32*grain + .09*speck + .085*wet - .3*edge;
+    float tarnish = age * smoothstep(.32,.64,stain);
+    float oxide = age * smoothstep(.62,.728,stain);
+    diffuseColor.rgb *= mix(vec3(1.),vec3(.43,.29,.19),tarnish) * (.97 + .18*scuff);
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.035,.121,.091)*(.64+.65*grain),oxide);
+    fv_m *= 1. - oxide;
+    fv_r = mix(roughness + .18*tarnish + .095*scuff, .83, oxide) - .08*edge;
+    fv_h = .00008*scuff + .00049*oxide*fv_res(.072);
+  } else if (uKind < 13.5) {
+    // Follow a curved rib in three dimensions. Fine pits fade first,
+    // leaving an irregular mineral stain the width of a few centimetres.
+    vec3 b = vWp2*vec3(4.6,3.7,4.6);
+    float oil = fv_noise3(b);
+    float trabecula = fv_noise3(b*2.91 + oil*.85);
+    float fibre = (fv_noise3(b*vec3(7.,1.45,7.) + trabecula) - .5) * fv_res(.054);
+    float pore = smoothstep(.66,.86,fv_noise3(vWp2*93.) + .17*fibre) * fv_res(.015);
+    float cavity = smoothstep(.36,.76,.43*oil+.57*trabecula+.21*fibre);
+    diffuseColor.rgb *= mix(vec3(.95,.92,.86),vec3(.58,.43,.28),cavity*age) * (.93+.35*fibre-.57*pore);
+    fv_r += .11*pore + .074*cavity;
+    fv_h = .00072*(fibre - pore) - .0012*cavity*fv_res(.13);
+  } else {
+    // Glazed tiles. Integrate the bed across a pixel, then blend to its
+    // area fraction before the tile itself disappears into the distance.
+    vec2 cell = p/uTile;
+    vec2 span = max(fwidth(p), vec2(.00001));
+    vec2 seam = abs(fract(cell+.5)-.5)*uTile;
+    float grout = min(.0024, min(uTile.x,uTile.y)*.065);
+    vec2 cover = clamp((grout+.5*span-seam)/span,0.,1.) - clamp((-grout+.5*span-seam)/span,0.,1.);
+    vec2 avg = vec2(2.*grout)/uTile;
+    vec2 blend = smoothstep(vec2(.12),vec2(.67),span/uTile);
+    cover = mix(cover,avg,blend);
+    float bed = 1.-(1.-cover.x)*(1.-cover.y);
+    float resolve = 1.-max(blend.x,blend.y);
+    float tint = (fv_hash12(floor(cell))-.5)*resolve;
+    float rim = 1.-smoothstep(grout,grout+.006,min(seam.x,seam.y));
+    float chip = smoothstep(.6,.76,.45*grain+.53*broad+.19*rim*resolve+.12*speck)*age;
+    float raw = bed+(1.-bed)*chip;
+    diffuseColor.rgb *= 1.+.23*tint+.053*speck;
+    diffuseColor.rgb = mix(diffuseColor.rgb,vec3(.11,.104,.08)*(.69+.54*grain),raw);
+    fv_r = mix(roughness+.057*tint,.9,raw);
+    fv_h = -.0027*rim*fv_res(.024) - .002*chip*fv_res(.07) + .00045*speck*raw;
+  }
+  float porous = uKind < 11.5 ? .35 : uKind < 12.5 ? .055 : .16;
+  diffuseColor.rgb *= 1.-porous*wet;
+  fv_r = clamp(fv_r*(1.-.4*wet),.09,1.);
+}`;
+
+// Each material carries just its own wall's stains. Face, signed distance
+// and height bound a run to its receiving face, even on a thin partition.
+const MAX_RUNS = 4;
+function runoffUniforms(runs) {
+  if (!Array.isArray(runs) || runs.length > MAX_RUNS) throw new RangeError("runoff takes up to four sources per material");
+  const from = [], axis = [];
+  for (const { at, facing, width = .12, length = 1, strength = 1 } of runs) {
+    if (!Array.isArray(at) || at.length !== 3 || !Array.isArray(facing) || facing.length !== 2 ||
+        ![...at, ...facing, width, length, strength].every(Number.isFinite) || !Math.hypot(...facing) ||
+        width <= 0 || length <= 0 || strength < 0 || strength > 1) {
+      throw new RangeError("runoff needs at [x,y,z], facing [nx,nz], positive width and length in metres, and strength 0..1");
+    }
+    const n = Math.hypot(...facing);
+    from.push(new THREE.Vector4(...at, width));
+    axis.push(new THREE.Vector4(facing[0]/n, facing[1]/n, length, strength));
+  }
+  while (from.length < MAX_RUNS) {
+    from.push(new THREE.Vector4(0, 0, 0, 1));
+    axis.push(new THREE.Vector4(0, 0, 1, 0));
+  }
+  return { uRunFrom: { value: from }, uRunAxis: { value: axis } };
+}
+
+const RUNOFF = /* glsl */ `
+{
+  float stain = 0.;
+  for (int i=0; i<${MAX_RUNS}; i++) {
+    vec4 origin = uRunFrom[i], axis = uRunAxis[i];
+    if (axis.w == 0.) continue;
+    vec3 delta = vWp2-origin.xyz;
+    float matchFace = smoothstep(.81,.97,dot(vNw.xz,axis.xy));
+    float plane = 1.-smoothstep(.012,.035,abs(dot(delta.xz,axis.xy)));
+    float down = -delta.y/axis.z;
+    float along = dot(delta.xz,vec2(-axis.y,axis.x))/origin.w;
+    float feather = min(.44,fv_fp/origin.w);
+    float streak = fv_noise(vec2(along*11.,down*3.)+origin.xz);
+    float line = 1.-smoothstep(.035,.45+feather,abs(along+.11*(streak-.5)));
+    float run = smoothstep(0.,.025,down)*(1.-smoothstep(.26,.97,down+.16*streak));
+    stain = max(stain,axis.w*plane*matchFace*run*line*(.48+.52*streak)*fv_res(origin.w*2.));
+  }
+  diffuseColor.rgb *= mix(vec3(1.),vec3(.61,.218,.084),stain);
+  fv_m *= 1.-stain;
+  fv_r = mix(fv_r,.87,stain);
+  fv_h += .00047*stain*fv_res(.046);
+}`;
 
 // The fine detail of each kind, worked out per pixel from the world
 // position. fv_h is a height in metres that bends the surface's normal (as a
@@ -421,7 +561,8 @@ export const nirOf = (color) => {
 
 /** Weathered paint over steel or concrete, and the other kinds of surface
  *  (KIND): rust and grime streaks from the shader, wet sheen, each kind's
- *  fine detail. `rust` (0..1) scales the weathering: 0 is new paint. */
+ *  fine detail. `rust` scales the weathering. Tile size and the origins,
+ *  widths and lengths of wall runoff are in world metres. */
 // bent: the mesh is bent in its own vertex shader every frame (a flag, a
 // loose tarp, a windsock). Its finish and its snow are then laid out on it as
 // it hangs at rest. Laid out where the bent surface is, they are read at a
@@ -430,7 +571,22 @@ export const nirOf = (color) => {
 // pattern is projected from jump from one face of the mesh to the next, and
 // the cloth is covered in patches the size of its own faces that change
 // several times a second.
-export function paintMaterial({ env, uniforms, color = 0xffffff, rough = 0.55, metal = 0.2, rust = 1, snow = 1, kind = KIND.paint, bent = false, nir = null }) {
+export function paintMaterial({
+  env, uniforms, kind = KIND.paint, rust = 1, snow = 1, bent = false, nir = null,
+  color, rough, metal, tileSize = [.15, .15], runoff = [],
+}) {
+  const stock = STOCK[kind];
+  color ??= stock?.[0] ?? 0xffffff;
+  rough ??= stock?.[1] ?? 0.55;
+  metal ??= stock?.[2] ?? 0.2;
+  if (kind === KIND.tile && (!Array.isArray(tileSize) || tileSize.length !== 2 ||
+    !tileSize.every((n) => Number.isFinite(n) && n > 0))) {
+    throw new RangeError("tileSize needs two positive dimensions in metres");
+  }
+  const runs = Array.isArray(runoff) && !runoff.length ? null : runoffUniforms(runoff);
+  const finish = stock ? SURFACE : FINISH + (DAY ? DAY_FINISH : "");
+  const extra = (stock ? "uniform vec2 uTile; " : "") + (runs ?
+    `uniform vec4 uRunFrom[${MAX_RUNS}], uRunAxis[${MAX_RUNS}];` : "");
   const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMap: env, vertexColors: false });
   const uRust = { value: rust };
   // what it hands back in the near infrared, for night vision (NIR_GLSL)
@@ -444,6 +600,8 @@ export function paintMaterial({ env, uniforms, color = 0xffffff, rough = 0.55, m
     s.uniforms.uWet = uniforms.uWet;
     s.uniforms.uRust = uRust;
     s.uniforms.uKind = uKind;
+    if (stock) s.uniforms.uTile = { value: new THREE.Vector2(...tileSize) };
+    if (runs) Object.assign(s.uniforms, runs);
     s.uniforms.uBias = uniforms.uBias;
     s.uniforms.uNir = uNir;
     s.uniforms.uFvNvg = uniforms.uFvNvg ?? { value: 0 };
@@ -453,12 +611,13 @@ export function paintMaterial({ env, uniforms, color = 0xffffff, rough = 0.55, m
     s.fragmentShader = s.fragmentShader
       .replace(
         "#include <common>",
-        `#include <common>\nuniform float uWet; uniform float uBias; uniform float uRust; uniform float uKind; varying vec3 vWp2; varying vec3 vNw;\n#ifdef USE_COLOR\nvarying vec4 vFar;\n#endif\n${NOISE}\nfloat fv_r; float fv_h = 0.0; float fv_fp;\nfloat fv_res(float wl) { return smoothstep(${DAY ? "1.2" : "2.0"} * fv_fp, ${DAY ? "3.5" : "6.0"} * fv_fp, wl); }\n// a patch of snow where f passes t: a crisp edge (moved about by the grains gr), then a fringe of loose grains (sp)\n// (and, in y, the margin just short of it, where the paint is damp and in the lip's shade)\nvec2 fv_patch(float f, float t, float gr, float sp) { return vec2(max(smoothstep(t - 0.012, t + 0.012, f + gr), smoothstep(t - 0.12, t - 0.01, f) * sp), smoothstep(t - 0.07, t, f + gr * 0.5)); }\nuniform float uNir;\n${NIR_GLSL}`,
+        `#include <common>\nuniform float uWet; uniform float uBias; uniform float uRust; uniform float uKind; ${extra} float fv_m; varying vec3 vWp2; varying vec3 vNw;\n#ifdef USE_COLOR\nvarying vec4 vFar;\n#endif\n${NOISE}\nfloat fv_r; float fv_h = 0.0; float fv_fp;\nfloat fv_res(float wl) { return smoothstep(${DAY ? "1.2" : "2.0"} * fv_fp, ${DAY ? "3.5" : "6.0"} * fv_fp, wl); }\n// a patch of snow where f passes t: a crisp edge (moved about by the grains gr), then a fringe of loose grains (sp)\n// (and, in y, the margin just short of it, where the paint is damp and in the lip's shade)\nvec2 fv_patch(float f, float t, float gr, float sp) { return vec2(max(smoothstep(t - 0.012, t + 0.012, f + gr), smoothstep(t - 0.12, t - 0.01, f) * sp), smoothstep(t - 0.07, t, f + gr * 0.5)); }\nuniform float uNir;\n${NIR_GLSL}`,
       )
       .replace(
         "#include <color_fragment>",
         `#include <color_fragment>
-fv_fp = max(length(dFdx(vWp2)), length(dFdy(vWp2)));
+fv_m = metalness;
+fv_fp = max(1.e-6, max(length(dFdx(vWp2)), length(dFdy(vWp2))));
 #ifdef USE_COLOR
 // a mark too small to draw (kit.js aFar): as its stroke nears the size of a
 // pixel, the mark and the ground beside it go over to what the two average
@@ -473,12 +632,16 @@ if (uFvLite > 0.5) {
   fv_r = mix(roughness, roughness * 0.55, uWet);
 } else
 #endif
-${FINISH}${DAY ? DAY_FINISH : ""}${SNOWED ? SNOW_ON_PAINT : ""}
+{
+${finish}
+${runs ? RUNOFF : ""}
+}
+${SNOWED ? SNOW_ON_PAINT : ""}
 diffuseColor.rgb = fv_nir(diffuseColor.rgb, diffuse, uNir);`,
       )
       .replace("#include <normal_fragment_maps>", `#include <normal_fragment_maps>\n${BUMP}`)
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = fv_r;")
-      .replace("#include <metalnessmap_fragment>", `float metalnessFactor = metalness${SNOWED ? " * (1.0 - fv_snow)" : ""};`);
+      .replace("#include <metalnessmap_fragment>", `float metalnessFactor = fv_m${SNOWED ? " * (1.0 - fv_snow)" : ""};`);
     if (SNOWED) {
       s.uniforms.tCanopy = uniforms.tCanopy;
       s.uniforms.uWindDir = uniforms.uWindDir;
@@ -487,9 +650,8 @@ diffuseColor.rgb = fv_nir(diffuseColor.rgb, diffuse, uNir);`,
     }
   };
   { const ob = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { ob(s, r); withHeightShadow(s, uniforms); withHeadset(s, uniforms); }; }
-  // colour, roughness, metalness and rust are uniforms: every painted part
-  // shares one compiled program, which keeps start-up short
-  m.customProgramCacheKey = () => (bent ? "fv-paint-bent" : "fv-paint");
+  // Compile by code path only. All colours, tile sizes and sources are uniforms.
+  m.customProgramCacheKey = () => (stock ? "fv-surface" : "fv-paint") + (bent ? "-bent" : "") + (runs ? "-runs" : "");
   return m;
 }
 
@@ -640,7 +802,12 @@ void main() {
     vec4 cc = projectionMatrix * mc;
     vec2 o = (clip.xy / clip.w - cc.xy / cc.w) * 0.5 * uTarget;
     o = p.v1 * dot(o, p.v1) * g1 + p.v2 * dot(o, p.v2) * g2;
-    clip.xy = (cc.xy / cc.w + o / (0.5 * uTarget)) * clip.w;
+    // A mirror uses an oblique near plane. Expanding only xy would
+    // let the edge of a distant emitter pass through a nearer wall.
+    vec2 expanded = (cc.xy / cc.w + o / (0.5 * uTarget)) * clip.w;
+    vec2 shift = (expanded-clip.xy) / vec2(projectionMatrix[0][0],projectionMatrix[1][1]);
+    clip.z += dot(shift,vec2(projectionMatrix[0][2],projectionMatrix[1][2]));
+    clip.xy = expanded;
     vDim = (1.0 - take) / (g1 * g2);
   }
   vDim *= fv_faces((modelMatrix * vec4(aC, 1.0)).xyz);
