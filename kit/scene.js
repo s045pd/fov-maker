@@ -96,18 +96,25 @@ export const PLACE = {
   ambient: { sky: [0.6, 0.38, 0.24], ground: [0.04, 0.035, 0.03], strength: 0.04 },
   // what is painted on the ground (ground.js): yellow, white, tyre tracks, block paving
   surface: {
+    // Dark gravel interrupts the warm concrete. The downpipe empties
+    // into a small hollow at the end of the shed.
+    concrete: [.225, .211, .18], asphalt: [.058, .073, .072], aggregate: .64,
+    leaks: [{ at: [SHED.x1 - .35, SHED.z1 + .38], radius: [1.32, .81] }],
+    sealReflections: true,
     markings: /* glsl */ `
 vec4 fv_markings(vec2 p) {
+  vec2 px = fwidth(p);
   float yel = 0.0, wht = 0.0, track = 0.0, pav = 0.0;
   // three bays in front of the shed, and a hatched keep-clear box at its door
   if (p.y > -11.6 && p.y < -5.6 && abs(p.x) < 9.2) {
-    wht = max(wht, fv_line(mod(p.x + 9.0, 6.0), 0.1) + fv_line(mod(p.x + 9.0, 6.0) - 6.0, 0.1));
-    wht = max(wht, fv_line(p.y + 5.7, 0.1));
+    // Take the footprint before folding at each bay boundary.
+    wht = max(wht, fv_stroke(mod(p.x, 6.) - 3., .1, px.x));
+    wht = max(wht, fv_stroke(p.y + 5.7, .1, px.y));
   }
   vec2 c = p - vec2(0.0, -9.4);
   float inBox = step(abs(c.x), 2.2) * step(abs(c.y), 1.9);
   yel = max(yel, max(fv_line(abs(c.x) - 2.1, 0.12), fv_line(abs(c.y) - 1.8, 0.12)) * inBox);
-  yel = max(yel, fv_line(fract((c.x + c.y) / 0.9) * 0.9 - 0.45, 0.12) * step(abs(c.x), 2.0) * step(abs(c.y), 1.7) * 0.9);
+  yel = max(yel, fv_stroke(mod(c.x + c.y, .9) - .45, .12, fwidth(p.x+p.y)) * step(abs(c.x), 2.0) * step(abs(c.y), 1.7) * 0.9);
   // where the lorries turn in: two ruts sweeping from the gate to the bays
   float sweep = p.y - (5.6 - 0.012 * (p.x + 34.0) * (p.x + 34.0));
   track = max(track, (1.0 - smoothstep(0.35, 1.3, abs(abs(sweep) - 1.05))) * step(p.x, 6.0) * step(-40.0, p.x));
@@ -170,7 +177,7 @@ function buildShed(P) {
   // walls of profiled sheet (the ribs are real: 20 mm proud every 0.25 m on
   // the face the walk passes), a plinth course and a flat roof with a fascia
   P.add("sheet", box(w, h - 0.4, d, cx, 0.4 + (h - 0.4) / 2, (z0 + z1) / 2));
-  P.add("concrete", box(w + 0.06, 0.4, d + 0.06, cx, 0.2, (z0 + z1) / 2));
+  P.add("skirt", box(w + 0.06, 0.4, d + 0.06, cx, 0.2, (z0 + z1) / 2));
   for (let x = x0 + 0.125; x < x1; x += 0.25) if (Math.abs(x - cx) > 2.05) P.add("sheet", box(0.09, h - 0.62, 0.02, x, 0.4 + (h - 0.62) / 2, z1 + 0.01));
   P.add("trim", box(w + 0.3, 0.22, d + 0.3, cx, h - 0.11, (z0 + z1) / 2), box(w + 0.36, 0.03, d + 0.36, cx, h + 0.015, (z0 + z1) / 2));
   // roller door: frame, slats, bottom rail, a lifted corner of rubber seal
@@ -209,7 +216,8 @@ function buildCabins(P) {
   P.add("dark", box(w - 0.3, 0.12, d - 0.3, cx, 0.06, cz));
   // ground-floor door and window on the face toward the yard (+z)
   P.add("door", box(0.86, 2.02, 0.04, cx + 1.9, 1.15, z1 + 0.012));
-  P.add("dark", box(0.03, 0.12, 0.05, cx + 1.56, 1.15, z1 + 0.05), box(0.96, 0.05, 0.3, cx + 1.9, 0.09, z1 + 0.16));
+  P.add("brass", box(0.03, 0.12, 0.05, cx + 1.56, 1.15, z1 + 0.05));
+  P.add("dark", box(0.96, 0.05, 0.3, cx + 1.9, 0.09, z1 + 0.16));
   P.add("window", box(1.24, 0.84, 0.01, cx - 0.9, 1.56, z1 + 0.006));
   P.add("trim", at(extrude(rrect(1.36, 0.96, 0.03), 0.05, [rrect(1.24, 0.84, 0.02)]), cx - 0.9, 1.56, z1 + 0.02));
   for (let k = -2; k <= 2; k++) P.add("dark", box(0.016, 0.9, 0.016, cx - 0.9 + k * 0.24, 1.56, z1 + 0.055));
@@ -286,10 +294,18 @@ export async function buildPlace({ scene, uniforms, env }) {
     galv: paint(0xa4a7a8, 0.42, 0.3, 0.5, KIND.metal), // hot-dip galvanised
     dark: paint(0x4c4f51, 0.6, 0.4),
     concrete: paint(0x77746d, 0.9, 0, 0.4, KIND.concrete),
-    sheet: paint(0x5d6b66, 0.5, 0.25), // profiled steel, a faded green-grey
+    skirt: paintMaterial({env, uniforms, kind: KIND.tile, tileSize: [.24, .1], color: 0x697d74}),
+    brass: paintMaterial({env, uniforms, kind: KIND.brass, rust: .54}),
+    sheet: paint(0x4c706a, 0.53, 0.15), // profiled steel, a faded green
     trim: paint(0x2f3a3f, 0.5, 0.3),
-    door: paint(0x8a8d8c, 0.4, 0.45, 0.6),
-    cabin: paint(0x9a8f78, 0.6, 0.1),
+    door: paint(0x9a9787, 0.48, 0.23, 0.6),
+    // Rust washes off the two lower corners of the steel window frame.
+    cabin: paintMaterial({env, uniforms, kind: KIND.paint, color: 0x79978e, rough: .56, metal: .08,
+      runoff: [-.63, .63].map(dx => ({
+        at: [(CABINS.x0+CABINS.x1)/2 - .9 + dx, 1.08, CABINS.z1], facing: [0, 1],
+        width: .17, length: .92,
+      })),
+    }),
     skipA: paint(0xb99a1c, 0.6, 0.15, 1.4),
     skipB: paint(0x2e5f7a, 0.6, 0.15, 1.4),
     far: paint(0x1b1d20, 0.9, 0, 0),

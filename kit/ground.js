@@ -137,8 +137,41 @@ void main() {
   );
 }
 
+// The reflected camera sits below the floor. Without foundations it
+// can see the room next door under a wall. Those pixels are outside the
+// visible floor but rough reflections and mipmaps can still sample them.
+// Seal only solid footprints, keeping every arch open. One instanced
+// draw writes a dark border before the mirror's normal oblique near plane.
+function reflectionFootings(scene, blockers) {
+  const solids = blockers.filter(b => !b.y0 && b.h > 0 && b.x1 > b.x0 && b.z1 > b.z0);
+  if (!solids.length) return null;
+  const material = new THREE.ShaderMaterial({
+    vertexShader: /* glsl */ `
+      void main() {
+        gl_Position = projectionMatrix * modelViewMatrix * instanceMatrix * vec4(position,1.);
+        gl_Position.z = -.9999 * gl_Position.w;
+      }`,
+    fragmentShader: /* glsl */ `
+      void main() { gl_FragColor = vec4(0.0); }`,
+    toneMapped: false,
+  });
+  const mask = new THREE.InstancedMesh(new THREE.BoxGeometry(), material, solids.length);
+  const m = new THREE.Matrix4();
+  solids.forEach(({x0,x1,z0,z1,h},i) => {
+    m.makeScale(x1-x0,h,z1-z0).setPosition(.5*(x0+x1),-.5*h,.5*(z0+z1));
+    mask.setMatrixAt(i,m);
+  });
+  mask.name = "Reflection footings";
+  mask.renderOrder = -1;
+  mask.frustumCulled = false; // below the mirror clip plane by construction
+  mask.visible = false;
+  scene.add(mask);
+  return mask;
+}
+
 /** Mirror render target for the ground plane (y = 0). */
-export function createMirror(renderer, scale) {
+export function createMirror(renderer, scale, sceneRoot, blockers = []) {
+  const footings = reflectionFootings(sceneRoot, blockers);
   const rt = new THREE.WebGLRenderTarget(16, 16, {
     type: THREE.HalfFloatType,
     generateMipmaps: true,
@@ -195,11 +228,16 @@ export function createMirror(renderer, scale) {
       cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert();
       for (const o of hide) o.visible = false;
       const prev = renderer.getRenderTarget();
-      renderer.setRenderTarget(rt);
-      renderer.clear();
-      renderer.render(scene, cam);
-      renderer.setRenderTarget(prev);
-      for (const o of hide) o.visible = true;
+      if (footings) footings.visible = true;
+      try {
+        renderer.setRenderTarget(rt);
+        renderer.clear();
+        renderer.render(scene, cam);
+      } finally {
+        if (footings) footings.visible = false;
+        renderer.setRenderTarget(prev);
+        for (const o of hide) o.visible = true;
+      }
     },
   };
 }
@@ -214,7 +252,13 @@ const NO_MARKINGS = /* glsl */ `
 vec4 fv_markings(vec2 p) { return vec4(0.0); }
 `;
 const LINE = /* glsl */ `
-float fv_line(float d, float w) { return 1.0 - smoothstep(w * 0.5 - 0.012, w * 0.5 + 0.012, abs(d)); }
+// Projected coverage of a line within one pixel. A narrow stripe loses
+// contrast instead of inflating into a thick line at shallow angles.
+float fv_stroke(float d, float w, float px) {
+  px=max(.015,1.08*px);
+  return clamp(.5*(w+px)-abs(d),0.,min(w,px))/px;
+}
+float fv_line(float d, float w) { return fv_stroke(d,w,fwidth(d)); }
 `;
 const v3 = (c) => `vec3(${c.map((v) => v.toFixed(4)).join(", ")})`;
 const v2 = (c) => `vec2(${c.map((v) => v.toFixed(4)).join(", ")})`;
@@ -227,6 +271,9 @@ const v2 = (c) => `vec2(${c.map((v) => v.toFixed(4)).join(", ")})`;
 export function groundMaterial({ env, mirror, uniforms, fields, grain, surface = {} }) {
   const look = {
     markings: NO_MARKINGS,
+    leaks: [], // persistent damp spots under broken roofs, independent of falling rain
+    inlay: "", // optional GLSL float fv_inlay(vec2 p) giving coverage of inset brass
+    aggregate: 0, // 0..1, exposed chips in polished concrete
     concrete: [0.28, 0.272, 0.256],
     asphalt: [0.085, 0.085, 0.09],
     paver: [0.25, 0.245, 0.232],
@@ -241,6 +288,14 @@ export function groundMaterial({ env, mirror, uniforms, fields, grain, surface =
     ...surface,
   };
   const SLAB = look.slab.toFixed(2);
+  if (!Array.isArray(look.leaks) || look.leaks.length > 8) throw new RangeError("surface.leaks takes up to eight sources");
+  if (!Number.isFinite(look.aggregate) || look.aggregate < 0 || look.aggregate > 1) throw new RangeError("surface.aggregate must be 0..1");
+  const leaks = Array.from(look.leaks, source => {
+    const { at, radius } = source ?? {};
+    if (![at, radius].every(pair => Array.isArray(pair) && pair.length === 2 && [...pair].every(Number.isFinite)) ||
+        radius.some(r => r < .01)) throw new RangeError("a leak needs at [x,z] and radius [rx,rz] in metres, at least .01");
+    return `basin = min(basin, length((p - ${v2(at)}) / ${v2(radius)}));`;
+  }).join("\n  ");
   const m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.8, envMap: env, envMapIntensity: 0.6 });
   m.onBeforeCompile = (s) => {
     s.uniforms.tMirror = { value: mirror.rt.texture };
@@ -275,6 +330,8 @@ ${NOISE}
 ${RIPPLES}
 ${LINE}
 ${look.markings}
+${look.inlay}
+float fv_film, fv_metal, fv_rim;
 float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
       )
       .replace(
@@ -317,6 +374,12 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   vec3 paver = ${v3(look.paver)} * ptone * mix(0.8, 1.12, grain);
   paver *= 1.0 - pjoint * 0.45;
   col = mix(col, paver, pav);
+  float gfw = max(fwidth(p.x), fwidth(p.y));
+  ${look.aggregate ? `// Embedded chips catch light only while their outline resolves.
+  float chips = FV_N(p * 39.).g;
+  float visible = (1.-smoothstep(.007,.039,gfw)) * ${look.aggregate.toFixed(3)};
+  col *= 1. + visible * (.38*(chips-.5) - .26*smoothstep(.71,.86,fine));
+  col += vec3(.096,.085,.07) * visible * smoothstep(.65,.88,chips);` : ""}
   // oil stains and tyre-blackened tracks
   float oil = smoothstep(0.62, 0.78, fld.b);
   col *= 1.0 - oil * ${(0.5 * look.oil).toFixed(3)};
@@ -330,25 +393,45 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   // big shallow basins between the drains plus smaller dips, each with an
   // edge you can see
   float low = (fld.r - 0.5) / ${LOW_GAIN.toFixed(1)} + ${LOW_MID} + track * 0.12 + joint * 0.05 - grain * 0.05;
-  fv_puddle = smoothstep(0.515, 0.545, low) * uWet * fvOpen;
-  float damp = uWet * fvOpen;
-  // soaked: water fills the pores and darkens concrete far more than asphalt
-  col *= mix(1.0, mix(0.36, 0.7, asphalt * (1.0 - pav)), damp);
-  // in a downpour a film of water runs over everything: glossy, but its
-  // thickness varies, so the gloss comes in patches
-  float film = smoothstep(0.15, 0.55, fld.g);
-  // under standing water the ground loses most of its diffuse light
-  col *= mix(1.0, 0.45, fv_puddle);
-  diffuseColor.rgb = col;
+  // The damp fringe, stained stone and reflecting water share one boundary.
+  // Explicit depressions may collect water indoors. Outside, the old field
+  // still decides where it pools. At wet=0 neither can wet a dry floor.
+  float basin = 2.;
+  ${leaks}
+  float source = .53 + .14*(1.-basin) + .059*(grain-.5) + .022*(fine-.5) + .016*joint;
+  float local = 1.-smoothstep(1.02,1.42,basin);
+  float level = mix(source, mix(low, max(low,source),local), fvOpen);
+  float openWet = uWet * fvOpen;
+  float soak = smoothstep(.02,.42,uWet) * local;
+  float edgeWidth = max(.01, min(.09,.65*fwidth(level)));
+  float depth = level - .53;
+  float cover = max(openWet,soak);
+  fv_puddle = smoothstep(-edgeWidth, edgeWidth, depth) * cover;
+  fv_rim = (1.-smoothstep(.0,.017+edgeWidth,abs(depth))) * (.02/(.02+edgeWidth)) * cover;
+  float film = smoothstep(.15,.55,fld.g);
+  float damp = max(openWet*(.62+.38*film),soak);
+  fv_film = max(fv_puddle, max(openWet*film, soak*smoothstep(-.065,.0,depth)));
+  col *= mix(1.,mix(.36,.7,asphalt*(1.-pav)),damp) * (1.-.21*fv_rim);
   float r = mix(${look.rough[0].toFixed(3)}, ${look.rough[1].toFixed(3)}, asphalt) - fine * 0.08;
-  r = mix(r, mix(0.36, 0.09, film), damp);
+  r = mix(r,.44,damp);
+  r = mix(r,.115 + .06*fine,fv_film);
   // water stands in the sanded joints, so they are as glossy as the faces
   // and only darker; the blocks rock and settle a little, each tilted its
   // own way, which breaks the reflections into a loose mosaic
   r = mix(r, r * 0.8, pjoint * pav);
-  r = mix(r, 0.035, fv_puddle);
-  r = mix(r, 0.5, (yel + wht) * 0.5 * (1.0 - fv_puddle));
-  fv_rough = r;
+  r = mix(r, .5, (yel+wht)*.5);
+  fv_metal = 0.;
+  ${look.inlay ? `// One mask drives colour, roughness and metal. Oxide scatters
+  // the incident light. Standing water takes the specular lobe back.
+  float brass = clamp(fv_inlay(p),0.,1.);
+  float tarnish = smoothstep(.4,.74,.48*grain+.39*FV_F(p*3.1).a+.13*fine+.08*fv_film);
+  float oxide = smoothstep(.61,.79,.38*grain+.27*fine+.35*tarnish);
+  vec3 alloy = mix(vec3(.55,.31,.093),vec3(.17,.083,.03),tarnish);
+  col = mix(col,mix(alloy,vec3(.042,.096,.079),oxide)*(.76+.43*grain),brass);
+  r = mix(r,.26+.19*tarnish+.08*fine+.22*oxide,brass);
+  fv_metal = brass*(.95-.29*tarnish)*(1.-oxide)*(1.-fv_puddle);` : ""}
+  diffuseColor.rgb = col * mix(1.,.39,fv_puddle);
+  fv_rough = mix(clamp(r,.08,1.),.042,fv_puddle);
   // micro-relief everywhere, rain rings in the water, wind ripples
 #ifdef TONE_MAPPING
   // (a headset's lightest levels leave the rain rings out: glsl.js uFvLite)
@@ -360,9 +443,9 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   vec2 bump = FV_N(p * 9.0).gb - 0.5;
   // sheet flow: the film runs toward the drains in wandering threads, and
   // the drops still ring it
-  vec2 flowP = vec2(p.x * 1.3 + FV_N(p * 0.7).g * 2.0, p.y * 3.5 - uTime * 1.4);
+  vec2 flowP = vec2(p.x * 1.3 + FV_N(p * 0.7).g * 2.0, p.y * 3.5 - uTime * 1.4 * uRain);
   vec2 flow = FV_N(flowP).gb - 0.5;
-  vec2 n2 = mix(bump * 0.12 + (rip * 0.3 + flow * 0.18) * film * damp, rip * 1.2 + wind * 0.06, fv_puddle);
+  vec2 n2 = mix(bump * .12 * (1.-.72*fv_metal) + (rip*.3 + flow*.18*uRain)*fv_film, rip*1.2 + wind*(.004+.056*uRain), fv_puddle);
   // impacts: a 3 cm patch throws up a crown of droplets for a frame now and
   // then, which glints wherever a lamp catches it; faded out where the
   // patches get smaller than a pixel
@@ -375,14 +458,14 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   fv_hit = tilt * hit * near * damp * uRain;
   // ripples and rings smaller than a few pixels only alias into glitter
   // where the ground meets the distance: fade them and let the gloss widen
-  float gfw = max(fwidth(p.x), fwidth(p.y));
   float nfade = clamp((0.14 - gfw) / 0.08, 0.0, 1.0);
   n2 *= mix(0.2, 1.0, nfade);
   fv_rough = min(1.0, fv_rough + (1.0 - nfade) * 0.08);
-  n2 += (fv_hash22(pc) - 0.5) * 0.07 * pav * pfade;
+  n2 += (fv_hash22(pc) - 0.5) * 0.07 * pav * pfade * (1.-fv_puddle);
   fv_nofs = vec3(n2.x, 0.0, n2.y);
 }`,
       )
+      .replace("#include <metalnessmap_fragment>", "float metalnessFactor = fv_metal;")
       .replace("#include <roughnessmap_fragment>", "float roughnessFactor = fv_rough;")
       .replace(
         "#include <normal_fragment_maps>",
@@ -403,7 +486,7 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   vec3 refl = vec3(0.0);
   // wet tarmac smears each light into a long vertical streak, broken up by
   // the surface texture
-  float stretch = 0.05 + rr * 0.5;
+  float stretch = mix(.05 + rr*.5, .0015 + .08*uRain, fv_puddle);
   float brk = 0.6 + 0.8 * FV_N(vWp.xz * vec2(3.0, 0.8)).g;
 #ifdef TONE_MAPPING
   // (four looks at a headset's lightest levels: glsl.js uFvLite)
@@ -421,16 +504,21 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   }
   refl /= 10.0;
 #endif
-  // wind ripples cut each streak into short bright dashes that crawl
-  refl *= 0.35 + 1.3 * smoothstep(0.3, 0.75, FV_N(vWp.xz * vec2(1.6, 7.0) + vec2(0.0, uTime * 1.7)).b);
-  refl = max(refl, vec3(0.0));
-  float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
-  radiance = mix(radiance, refl, inside * mix(${look.gloss.toFixed(3)}, 1.0, uWet * (1.0 - fv_roofed(vWp.xz))));
+  // Still stone cannot shimmer after the rain stops. Fade at the mirror
+  // border instead of sampling a streak from a clamped edge texel.
+  float streak = FV_N(vWp.xz*vec2(1.6,7.)+vec2(0.,uTime*1.7*uRain)).b;
+  refl *= 1. + uRain * fv_film * (1.3*smoothstep(.3,.75,streak)-.65);
+  refl = max(refl, vec3(0.));
+  vec2 margin = min(uv,1.-uv);
+  float inside = smoothstep(0.,.022,min(margin.x,margin.y));
+  float coverage = max(.71*fv_metal,max(fv_puddle,.81*fv_film));
+  radiance = mix(radiance, refl, inside * mix(${look.gloss.toFixed(3)}, 1., coverage));
 }`,
       );
   };
   { const ob = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { ob(s, r); withHeightShadow(s, uniforms, { ground: true }); withHeadset(s, uniforms); }; }
-  m.customProgramCacheKey = () => "fv-ground";
+  const key = "fv-ground:" + JSON.stringify(look);
+  m.customProgramCacheKey = () => key;
   return m;
 }
 

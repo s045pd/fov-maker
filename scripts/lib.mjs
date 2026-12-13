@@ -51,7 +51,10 @@ export const { startStaticServer } = await import(pathToFileURL(path.join(APP, "
 /** The installed browser. The app pins another Playwright build than the one
  *  the cloud image carries, so fall back to that one. */
 export const BROWSER = process.env.PLAYWRIGHT_CHROMIUM_EXECUTABLE || (existsSync("/opt/pw-browsers/chromium") ? "/opt/pw-browsers/chromium" : undefined);
-export const SOFTWARE_GL = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-angle=swiftshader"];
+// The model includes the outlines of signs traced from a canvas. Host font
+// hinting changes their vertices, even with the same browser and font file.
+export const SOFTWARE_GL = ["--enable-unsafe-swiftshader", "--ignore-gpu-blocklist", "--use-angle=swiftshader",
+  ...(process.env.FOV_FONT_HINTING === "system" ? [] : ["--font-render-hinting=none"])];
 
 /** Read `--name value` and `--name=value` flags; the rest are positionals. */
 export function args(argv = process.argv.slice(2)) {

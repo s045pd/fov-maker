@@ -6,7 +6,7 @@
 //
 //   node <skill>/scripts/lookdev.mjs <slug | kit> [--brief "<the camera, the place, the hour, the weather>"]
 //        [--out <dir>] [--round <n>] [--shots 1,4] [--size 960x540] [--query "air=haze"] [--root <asset root>]
-//        [--more "<their words>"] [--walk <frames>]
+//        [--more "<their words>"] [--walk <frames>] [--swatches <regions.json>]
 //   node <skill>/scripts/lookdev.mjs <slug | kit> --clip <from>-<to> [--fps 24] [--size 854x480] [--query ...]
 //
 // The brief agreed how many rounds to go (config.js ASKED.rounds, about ten):
@@ -38,19 +38,23 @@
 // exactly. On a browser that draws on the CPU (the cloud container) a frame
 // takes 15 to 20 seconds and a round of six about two minutes.
 import { spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { args, serve, launch, load, study, seek, sharp, askedOf } from "./lib.mjs";
 import { overlay, sketchFile } from "./sketch.mjs";
+import { readSwatches, swatchPlan } from "./swatches.mjs";
 
 const { flags, rest } = args();
 const slug = rest[0];
 if (!slug) {
-  console.error('usage: lookdev.mjs <slug | kit> [--brief "..."] [--out dir] [--round n] [--shots 1,4] [--size 960x540] [--query "k=v&k=v"] [--root dir] [--more "their words"] [--walk frames] | --clip from-to [--fps 24]');
+  console.error('usage: lookdev.mjs <slug | kit> [--brief "..."] [--out dir] [--round n] [--shots 1,4] [--size 960x540] [--swatches regions.json] [--query "k=v&k=v"] [--root dir] [--more "their words"] [--walk frames] | --clip from-to [--fps 24]');
   process.exit(2);
 }
 const [W, H] = String(flags.size ?? (flags.clip ? "854x480" : "960x540")).split("x").map(Number);
+if (flags.swatches !== undefined && (typeof flags.swatches !== "string" || flags.clip))
+  throw new Error("--swatches needs a JSON file and fixed shots");
+const regions = flags.swatches ? swatchPlan(JSON.parse(readFileSync(flags.swatches, "utf8")), W, H) : null;
 const base = flags.out ? path.resolve(flags.out) : process.env.FOV_OUT ? path.join(path.resolve(process.env.FOV_OUT), slug, "lookdev") : path.join(tmpdir(), "fov-maker", slug, "lookdev");
 mkdirSync(base, { recursive: true });
 if (flags.clip) {
@@ -108,6 +112,8 @@ try {
   await first.close();
   const names = facts.layout.shots.map((s) => s.name);
   const wanted = flags.shots ? String(flags.shots).split(",").map(Number) : names.map((_, i) => i + 1);
+  if (regions && (Object.keys(regions).some(n => Number(n) > names.length) || !wanted.some(n => regions[n])))
+    throw new Error("check the swatch shot numbers against the scene and --shots");
   report.gl = facts.gl;
   report.sample = facts.sample;
 
@@ -125,7 +131,15 @@ try {
     await page.screenshot({ path: file });
     await page.close();
     const seconds = Number(((Date.now() - t0) / 1000).toFixed(1));
-    report.shots.push({ n, name: names[n - 1], file, seconds });
+    const result = { n, name: names[n - 1], file, seconds };
+    if (regions?.[n]) {
+      const { data, info } = await sharp(file).removeAlpha().toColourspace("srgb").raw().toBuffer({ resolveWithObject: true });
+      if (info.width !== W || info.height !== H) throw new Error("swatch frame size changed during capture");
+      result.swatches = readSwatches(data, W, H, regions[n]);
+      for (const pair of result.swatches.pairs)
+        console.log(`  ${pair.names.join(" / ")}    luma gap ${pair.lumaGap}    ΔE76 ${pair.deltaE76}`);
+    }
+    report.shots.push(result);
     files.push({ n, name: names[n - 1], file });
     console.log(`shot ${n} "${names[n - 1]}" ${seconds} s`);
   }
@@ -183,7 +197,9 @@ They are meant to pass as real footage from ${brief}.
 Do not guess how they were made and do not be polite. Name the 5 things that most give away that this is
 computer generated, ranked worst first. For each: which frame(s), what exactly looks wrong, and what real
 footage of this place and moment would show instead (concrete and physical: scale, light behaviour,
-materials, camera behaviour, missing objects). Then give one realism score from 1 to 10 where 10 is
+materials, camera behaviour, missing objects). Check which surfaces stay distinct in the same light,
+where stains start and end, and whether wetness or wear changes the highlight as well as the colour.
+Then give one realism score from 1 to 10 where 10 is
 indistinguishable from real footage. Keep the whole answer under 350 words.
 `,
   );

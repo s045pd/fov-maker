@@ -37,9 +37,9 @@ The kit is 22 files and about 617 KiB. `check-scene.mjs` allows a scene 24 files
 | `lights.js` | The lamp list, what each fitting throws, the shadow pool, glare | leaves alone |
 | `shadows.js` | Baked shadows of the blockers for every lamp, and the patch that makes three's standard materials read them | leaves alone |
 | `air.js` | Light baked into the air, and what fills the air (`MEDIA`) | adds a medium when rain and haze are not it |
-| `materials.js` | Weathered paint, signs and bands as shapes, lit glass | leaves alone; adds materials beside them |
+| `materials.js` | Weathered paint, [surface finishes](materials.md), signs and bands as shapes, lit glass | chooses `KIND` and sets the finish for each bucket |
 | `kit.js` | Geometry calls, `Parts`, marks cut as shapes (`inlay`, `lettering`), solids | leaves alone |
-| `ground.js` | The wet ground, its mirror, its paint | leaves alone (paint through `PLACE.surface`) |
+| `ground.js` | The wet ground, its mirror, paint, metal inlays and local puddles | sets [`PLACE.surface`](materials.md#put-water-where-it-can-collect) |
 | `rain.js` | Streaks, splash crowns, roof streams | leaves alone |
 | `sky.js` | Night cloud, the environment map, lightning | leaves alone (colours through `PLACE.sky`) |
 | `sound.js` | Synthesised rain, wind, loose metal, thunder, footsteps: one boot a bounce of the camera (`footfalls`), made boots on snow (`snowStep`), recorded ones where a scene names a pack (`SOUND_PACK`) | adds the place's own layers; names its pack of recorded steps, if it has one |
