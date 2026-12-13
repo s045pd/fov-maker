@@ -1138,8 +1138,12 @@ function calmFrame(now) {
   if (world.player.active) calmUntil = now + 400;
   calmRaf = now < calmUntil ? requestAnimationFrame(calmFrame) : 0;
 }
-function kickCalm() {
+function kickCalm(event) {
   if (!reducedMotion || captureMode || !world?.player.engaged) return;
+  // Some pointer-lock backends send a mousemove after each redraw even
+  // when the pointer is still. Only wake for a delta the player can use.
+  if (event?.type === "mousemove" && (!(event.movementX || event.movementY) ||
+      (document.pointerLockElement !== canvas && !(event.buttons & 1)))) return;
   calmUntil = performance.now() + 400;
   if (!calmRaf) {
     calmLast = performance.now();
