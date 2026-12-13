@@ -278,7 +278,8 @@ const MAX_RUNS = 4;
 function runoffUniforms(runs) {
   if (!Array.isArray(runs) || runs.length > MAX_RUNS) throw new RangeError("runoff takes up to four sources per material");
   const from = [], axis = [];
-  for (const { at, facing, width = .12, length = 1, strength = 1 } of runs) {
+  for (const source of runs) {
+    const { at, facing, width = .12, length = 1, strength = 1 } = source ?? {};
     if (!Array.isArray(at) || at.length !== 3 || !Array.isArray(facing) || facing.length !== 2 ||
         ![...at, ...facing, width, length, strength].every(Number.isFinite) || !Math.hypot(...facing) ||
         width <= 0 || length <= 0 || strength < 0 || strength > 1) {
@@ -580,7 +581,7 @@ export function paintMaterial({
   rough ??= stock?.[1] ?? 0.55;
   metal ??= stock?.[2] ?? 0.2;
   if (kind === KIND.tile && (!Array.isArray(tileSize) || tileSize.length !== 2 ||
-    !tileSize.every((n) => Number.isFinite(n) && n > 0))) {
+    ![...tileSize].every((n) => Number.isFinite(n) && n > 0))) {
     throw new RangeError("tileSize needs two positive dimensions in metres");
   }
   const runs = Array.isArray(runoff) && !runoff.length ? null : runoffUniforms(runoff);

@@ -290,8 +290,9 @@ export function groundMaterial({ env, mirror, uniforms, fields, grain, surface =
   const SLAB = look.slab.toFixed(2);
   if (!Array.isArray(look.leaks) || look.leaks.length > 8) throw new RangeError("surface.leaks takes up to eight sources");
   if (!Number.isFinite(look.aggregate) || look.aggregate < 0 || look.aggregate > 1) throw new RangeError("surface.aggregate must be 0..1");
-  const leaks = look.leaks.map(({ at, radius }) => {
-    if (![at, radius].every(pair => Array.isArray(pair) && pair.length === 2 && pair.every(Number.isFinite)) ||
+  const leaks = Array.from(look.leaks, source => {
+    const { at, radius } = source ?? {};
+    if (![at, radius].every(pair => Array.isArray(pair) && pair.length === 2 && [...pair].every(Number.isFinite)) ||
         radius.some(r => r < .01)) throw new RangeError("a leak needs at [x,z] and radius [rx,rz] in metres, at least .01");
     return `basin = min(basin, length((p - ${v2(at)}) / ${v2(radius)}));`;
   }).join("\n  ");

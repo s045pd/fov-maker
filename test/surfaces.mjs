@@ -62,9 +62,14 @@ test("surface finishes share shaders, keep distinct uniforms and confine a stain
     target.dispose();
     const rejected = [
       () => paint(KIND.tile, { tileSize: [0, .1] }),
+      () => paint(KIND.tile, { tileSize: [, .1] }),
       () => stained({ facing: [0, 0] }),
       () => paint(KIND.paint, { runoff: Array(5).fill(source) }),
+      () => paint(KIND.plaster, { runoff: Array(1) }),
       () => groundMaterial({ surface: { leaks: [{ at: [0, 0], radius: [.1, 0] }] } }),
+      () => groundMaterial({ surface: { leaks: [{ at: [, 0], radius: [.1, .1] }] } }),
+      () => groundMaterial({ surface: { leaks: [{ at: [0, 0], radius: [, .1] }] } }),
+      () => groundMaterial({ surface: { leaks: Array(1) } }),
       () => groundMaterial({ surface: { aggregate: 2 } }),
     ].map(fn => {
       try { fn(); return false; } catch (e) { return e instanceof RangeError; }

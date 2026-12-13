@@ -5,7 +5,7 @@
 
 export function swatchPlan(plan, width, height) {
   const { size, shots } = plan ?? {};
-  if (!Array.isArray(size) || size.length !== 2 || !size.every(n => Number.isSafeInteger(n) && n > 0) ||
+  if (!Array.isArray(size) || size.length !== 2 || ![...size].every(n => Number.isSafeInteger(n) && n > 0) ||
       size[0] !== width || size[1] !== height)
     throw new Error(`swatches need size [${width}, ${height}] matching --size`);
   const entries = value => value && typeof value === "object" && !Array.isArray(value) ? Object.entries(value) : [];
@@ -14,7 +14,7 @@ export function swatchPlan(plan, width, height) {
     if (!/^[1-9]\d*$/.test(shot) || !entries(areas).length) throw new Error(`invalid swatch shot ${shot}`);
     for (const [name, box] of entries(areas)) {
       const [x, y, w, h] = Array.isArray(box) ? box : [];
-      if (!name.trim() || !Array.isArray(box) || box.length !== 4 || !box.every(Number.isSafeInteger) ||
+      if (!name.trim() || !Array.isArray(box) || box.length !== 4 || ![x, y, w, h].every(Number.isSafeInteger) ||
           x < 0 || y < 0 || w < 1 || h < 1 || x + w > width || y + h > height)
         throw new Error(`shot ${shot}, ${name} needs [left, top, width, height] inside the frame`);
     }

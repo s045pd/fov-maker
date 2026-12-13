@@ -291,7 +291,7 @@ test("swatches: reject the wrong frame, empty or out-of-bounds boxes and non-RGB
   assert.equal(swatchPlan(spec, 8, 8), spec.shots);
   assert.throws(() => swatchPlan(spec, 8, 9), /size/);
   assert.throws(() => swatchPlan({ size: [8,8], shots: {} }, 8, 8), /shots/);
-  for (const box of [[], null, [-1,0,1,1], [0,0,0,1], [0,0,1,9], [7,0,2,1], [0,.5,1,1]])
+  for (const box of [[], null, [,0,1,1], [-1,0,1,1], [0,0,0,1], [0,0,1,9], [7,0,2,1], [0,.5,1,1]])
     assert.throws(() => swatchPlan({ size: [8,8], shots: { 1: { wall: box } } }, 8, 8), /wall/);
   assert.throws(() => readSwatches(new Uint8Array(4), 1, 1, { test: [0,0,1,1] }), /RGB/);
   assert.throws(() => readSwatches(new Float32Array(3), 1, 1, { test: [0,0,1,1] }), /RGB/);
