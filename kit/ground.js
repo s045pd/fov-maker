@@ -63,14 +63,16 @@ const LOW_MID = 0.47, LOW_GAIN = 3.5, ASPH_MID = 0.5525, ASPH_GAIN = 20;
 /**
  * Where things are: the low spots that hold water, the film of water over
  * the rest, oil stains and asphalt patches, laid over the whole ground at
- * about 10 cm a texel at most (the map is 4096 texels across, 2048 on the
- * low tier). Each is the same function of
+ * about 10 cm a texel at most (the map's longer side is 4096 texels, 2048 on
+ * the low tier) and 3 cm at least: the fields are slow, and a roof 46 m long
+ * drawn 4096 across its 15 m made a map 12,561 texels long (past what many
+ * GPUs hold: it came out empty) of 275 MB. Each is the same function of
  * position the shader used to evaluate, so the puddles stay where they were.
  * Channels: r = low spots, g = film, b = oil, a = asphalt.
  */
 export function bakeGroundFields(renderer, quality) {
-  const w = quality === "low" ? 2048 : 4096;
-  const h = Math.round((w * GROUND.d) / GROUND.w);
+  const k = Math.min((quality === "low" ? 2048 : 4096) / Math.max(GROUND.w, GROUND.d), 1 / 0.03);
+  const w = Math.max(16, Math.round(GROUND.w * k)), h = Math.max(16, Math.round(GROUND.d * k));
   const target = bakeTarget(w, h, { wrap: THREE.ClampToEdgeWrapping, anisotropy: Math.min(16, renderer.capabilities.getMaxAnisotropy()) });
   return drawInto(
     renderer,
@@ -519,6 +521,8 @@ float fv_rough; vec3 fv_nofs; float fv_puddle; vec2 fv_hit;`,
   { const ob = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { ob(s, r); withHeightShadow(s, uniforms, { ground: true }); withHeadset(s, uniforms); }; }
   const key = "fv-ground:" + JSON.stringify(look);
   m.customProgramCacheKey = () => key;
+  // (surface.dress(material): a place's own shader over the ground's)
+  surface.dress?.(m);
   return m;
 }
 
@@ -557,8 +561,9 @@ const NO_SNOW_MARKS = /* glsl */ `vec4 fv_snowMarks(vec2 p) { return vec4(0.0); 
 /** The marks over the whole ground at about 4 cm a texel (2 on the low tier
  *  is 9 cm), drawn by the scene's fv_snowMarks. */
 export function bakeSnowFields(renderer, quality, marks = NO_SNOW_MARKS) {
-  const w = quality === "low" ? 2048 : 4096;
-  const h = Math.round((w * GROUND.d) / GROUND.w);
+  // (the longer side 4096: a ground deeper than wide must not outgrow what a GPU holds)
+  const k = (quality === "low" ? 2048 : 4096) / Math.max(GROUND.w, GROUND.d);
+  const w = Math.round(GROUND.w * k), h = Math.round(GROUND.d * k);
   const target = bakeTarget(w, h, { wrap: THREE.ClampToEdgeWrapping, anisotropy: Math.min(16, renderer.capabilities.getMaxAnisotropy()) });
   return drawInto(
     renderer,

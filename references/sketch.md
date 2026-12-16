@@ -11,6 +11,7 @@ Right after the brief, before anything is modelled up close, lit or heard, every
    - [The plan in 2D](#the-plan-in-2d)
 3. [Drawing it](#3-drawing-it)
    - [Close-ups](#close-ups)
+   - [Every thing on its own](#every-thing-on-its-own)
 4. [Showing it, and the first yes](#4-showing-it-and-the-first-yes)
 5. [Walking it in lines, and the second yes](#5-walking-it-in-lines)
    - [When they say to skip](#when-they-say-to-skip)
@@ -64,7 +65,7 @@ node <skill>/scripts/sketch.mjs <slug> --plan                        # plan-rNN/
 node <skill>/scripts/sketch.mjs <slug> --approve-plan "their words"
 ```
 
-The sheet is the plan from above with each thing's outline, name and height, every lamp with its 10 and 2 lux outlines, the walk and the six frames' wedges, beside a table of every thing (footprint and height) and the six frames in words. Models already built are not drawn on it. A changed plan is a new round of the plan (`plans` in the sketch file); the yes is recorded against the latest round while the plan still matches it (`planApproved`). Until then `sketch.mjs` refuses to draw in 3D and `check-scene.mjs`'s `sketch` part fails. Once the models are built, every 3D round draws the agreed footprints dashed in blue under them on its plan, so a thing that left its footprint shows at a glance.
+The sheet is the plan from above with each thing's outline, name and height, every lamp with its 10 and 2 lux outlines, the walk and the six frames' wedges, beside a table of every thing (footprint and height) and the six frames in words. A long narrow place (a roof, a lane) is drawn as a tall plan, not as a strip in a wide frame, and a name that would sit on another moves a line or two before it is left out. Three more things are marked when the scene has them: the sun of a clear day (`DAY.sun`), as an arrow at the plan's edge pointing the way it stands, with its height (every shadow falls the other way); whatever lies beyond the plan and matters on it, named in `PLACE.bearings` (`[{ name, azimuth }]`, the azimuth turning from -z, 0, toward +x, 90, as the sun's does: a far light, a town, the sea); and where the walk stands still, `PLACE.stops` (`[{ at, for, name, look }]`: at that point of `PATH`, for so many seconds, turned to `look`; the page's own walk keeps them, [kit.md](kit.md#scenejs)), written beside the point and counted in the walk's time. The sun and the stops are part of what is agreed: changing either is a new round. Models already built are not drawn on it. A changed plan is a new round of the plan (`plans` in the sketch file); the yes is recorded against the latest round while the plan still matches it (`planApproved`). Until then `sketch.mjs` refuses to draw in 3D and `check-scene.mjs`'s `sketch` part fails. Once the models are built, every 3D round draws the agreed footprints dashed in blue under them on its plan, so a thing that left its footprint shows at a glance.
 
 ## 3. Drawing it
 
@@ -94,6 +95,35 @@ export const CLOSEUPS = ["Port terminal", "Control tower", "Glass bridge", { nam
 Without it the biggest things in `PLAN` are drawn, a series ("Tower A" to "Tower F", "Shops 1" to "Shops 4") once, and without `PLAN` the biggest blockers, unnamed. Choose them: what the person will judge by its shape (a building's front, a vehicle, a monument), not what only fills a corner. Send the close-ups with the sheet every round; their shapes are agreed with it.
 
 The sheet carries the scene's title and lede, the weather in a line, the round and its status, the plan (every part from above, the lamps with a number, their height and the lux straight under each, a lamp that moves where it starts with its route dashed, the walk from its start to an arrow, each frame as a numbered wedge of what it takes in, a 5 m grid, a scale bar), the six frames with their names and what each sees, a key, the walk's length and time, and the parts, triangles and fingerprint.
+
+### Every thing on its own
+
+A frame from the walk shows a thing among others, from one side, a few pixels to the centimetre. Someone who will stand a metre from a washing line, a bicycle or a shop front judges each of them alone, and a place of boxes with a few panels on them reads as rough in lines long before it is lit. So build each distinct thing in a builder of its own, in its own frame (standing at the origin, its front toward +z), to real measurements, with what shows at a metre (seams, screws, hinges, grilles, valves, straps), and list them in `scene.js`:
+
+```js
+// one entry a kind: its name, a sentence of what it is and what is on it, its builder, and any parts worth a look of their own
+export const OBJECTS = [{ name: "Bicycle", note: "A roadster against the parapet: ...", build: (P) => bicycle(P), close: [{ name: "The chainset and the lock", box: [-0.45, 0.1, -0.2, 0.15, 0.6, 0.3], from: [0.4, 0.3, 1.5] }] }];
+// one of them alone, with the materials buildPlace gives the place (share the table of them)
+export async function buildObject({ scene, uniforms, env, item }) {
+  const P = new Parts();
+  item.build(P);
+  emit(scene, P, materials(uniforms, env));
+  return { solids: [], facts: () => ({ object: item.name }) };
+}
+```
+
+```bash
+node <skill>/scripts/sketch.mjs <slug> --objects                    # every thing
+node <skill>/scripts/sketch.mjs <slug> --objects "Bicycle,Radio"    # or by name or number, while one is being built
+```
+
+The script opens the scene's page once a thing (`?lines=1&object=N`: `main.js` calls `buildObject` in place of `buildPlace`) and writes `<out>/objects/NN-<name>.png`: the thing square on from the front, the back, both sides and above, at one scale and measured, from three-quarters at the front and at the back, then each `close` box (`box` in the thing's own frame, `from` the way the look comes), with its name, its note, its size, and its pieces and triangles; and `index.png`, all of them on a page. It is not a round and records nothing. Look at every sheet yourself before anyone else does: a thing built a quarter turn round, a strap that floats, a leg through a shelf show here and nowhere else. Send the sheets with the 3D round (forty of them read better as one PDF).
+
+Build the place from the same list, or the sheets show one thing and the place another: a table of where each thing stands, its builder and what stops a walker, each builder's output turned and moved into place. What sheets of this kind have taught:
+
+- **A smooth sheet draws as a blank outline.** A line is drawn only where the facing turns by about 25 degrees, a piece ends or the distance bends, so hung washing, a tarpaulin, a cushion or a sack modelled as a gently curved sheet is a rectangle with nothing in it. Cloth needs its folds as geometry (ridges that deepen toward the hem, a hem that steps out), a cushion its piping and its dent.
+- **A ball is as faceted as it is drawn.** An icosahedron divided once draws as its outline, undivided as every edge: choose by what the thing is (a lemon, a cut stone).
+- **What is repeated by the thousand needs levels.** A terraced house with its window frames, gutters and chimney pots is some 550 triangles; the same house at 300 m needs 90, at 500 m 24, and beyond that 12. Draw one sheet a level, and count the place before the first round (`Parts.triangles()`).
 
 ## 4. Showing it, and the first yes
 
@@ -170,8 +200,10 @@ What it has cost so far, in the cloud's software WebGL: the kit's yard (18 parts
 - **Light.** Where a lamp hangs, where it points and where its light lands on the ground (a solid ring for the full beam, a dashed one for the edge of its cone) are drawn and agreed here; how bright it is exactly, its colour, its shadows and the air come with lookdev.
 - **Materials and what a shader alone draws.** A pattern a material paints (bricks drawn by a shader, a decal's colour) is not a line; a leaf card cut out by its shader is drawn as its card. A part a shader moves (a flag in the wind, rippling water) is drawn at rest.
 - **Weather and sound.** Neither is in a line drawing.
+- **What stands beyond the camera's far plane is not drawn at all.** The camera sees 1,500 m. A city centre 6.5 km off, built where it is, is clipped away, in lines and in the lit scene alike. Build what is far at its true place and size and then draw each thing in along its line of sight from where the walk looks out: its bearing and its height over the horizon kept, its distance pressed into the last few hundred metres this side of the far plane (a roof looking out from 800 m on: `r' = 800 + 680 (1 - exp(-(r - 800) / 3500))`, every height scaled by `r' / r`). Over a walk of forty metres, things kilometres off shift by less than a degree, so nothing gives it away. The ground needs a ring of vertices exactly where the pressing starts, or the near ground's last triangles span it and bury the nearest roads.
 - **What stands beyond the plan's frame.** The plan covers the walked place; a far skyline (more domes, lit towers, a mast, 380 m off) is one line of text under it and a few strokes at the edge of a frame. It was agreed unseen, then lit, and the person the scene was for asked what those things behind the dome were and had them removed. Before anything far is lit, show a frame from the walk that faces it, in lines, and say what each thing is.
 - **Something built the wrong way round.** A drawing from the walk shows the faces the walk sees. A vault a quarter turn round, half under the ground, drew the same from the road as a right one ([solid-and-detailed.md](solid-and-detailed.md#7-look-at-it-in-daylight)).
 - **Snow on a flat ground** is drawn as the flat ground; uneven ground is the scene's own mesh, with contours every 2 m (`PLACE.contour`).
+- **A long walk in a wide place draws as a thin strip.** The plan takes in the walk area, every blocker, the walk, the frames and the lamps, so blocks put far off for the view (a street running on past the crossing, an avenue going into the haze) shrink a 4 m pavement to a few pixels and its labels to nothing. `PLACE.planFrame` (`{ x0, x1, z0, z1 }`) names the plan's extent instead: the walk and what stands along it, with a few metres round.
 - **Under a canopy** the plan from above is all crowns. `PLACE.planTop` cuts the plan at a height over the datum (a wood: a little under the lowest crowns): everything above it is left out of the plan only, and the trunks show as their cut rounds. The frames are drawn whole. It is one height for the whole plan, not a height over the ground: put it a man's height or more over the highest ground the walk crosses, or the ground there is cut away with everything on it (a wood on a plateau over a hollow: over the plateau, and in the hollow the lower crowns show).
 - **Whether it will be fast.** The sheet counts the triangles; the frame time comes with the scene ([fast.md](fast.md)).

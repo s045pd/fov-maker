@@ -231,7 +231,12 @@ export function withHeightShadow(shader, uniforms, { ground = false } = {}) {
   u.uFvChan = uniforms.uFvChan;
   if (DAY) {
     if (ground) u.tGroundVis = uniforms.tGroundVis;
-    else u.tCanopy = uniforms.tCanopy;
+    else {
+      u.tCanopy = uniforms.tCanopy;
+      u.tBounce = uniforms.tBounce;
+      u.uBounce = uniforms.uBounce;
+      u.uBounceAdd = uniforms.uBounceAdd;
+    }
   }
   if (ground) {
     u.tGnd0 = uniforms.tGnd0;
@@ -263,7 +268,7 @@ float fvSky = fvC.b;`
 vec4 fvA, fvB, fvC;
 fv_ceilings(fvWp0.xz, fvA, fvB, fvC);
 float fvSky = ${DAY ? "fv_dayVis(fvWp + fvWn * 0.12, fvWn)" : "fv_hmSky(fvWp + fvWn * 0.3, fvWn)"};`
-}${ground && DAY ? "\nfvSky = fv_groundVis(fvWp.xz);" : ""}`,
+}${ground && DAY ? "\nvec2 fvGv = fv_groundVis2(fvWp.xz);\nfvSky = fvGv.x;" : ""}`,
   );
   chunk = chunk.replace(
     SPOT_HOOK,
@@ -289,12 +294,22 @@ if (directLight.visible && dot(geometryNormal, directLight.direction) > 0.0) {
   // there is, and a point gets the share of the sky it sees. (A night whose
   // whole sky glows, as a dust storm's or low cloud's does over a town, asks
   // for the overcast's share: config.js WORLD.skyFill "overcast".)
+  // A clear sun on level ground: the lower half of the sky's fill is the
+  // ground's bounce, read from the bounce map (BOUNCE_GLSL); the ground
+  // itself takes what comes back down on it (the ground map's second channel).
+  const BOUNCE = DAY?.sun && !WORLD.terrain;
   chunk += `
-#if defined( RE_IndirectDiffuse )
-  irradiance *= ${DAY || WORLD.skyFill === "overcast" ? "fvSky" : "fvSky * fvSky * fvSky"};${RIVER_GLSL ? "\n  irradiance += fv_riverMist(fvWp, fvWn);" : ""}
+#if defined( RE_IndirectDiffuse )${
+    BOUNCE && !ground
+      ? `
+  float fvDn = 0.5 - 0.5 * dot(geometryNormal, hemisphereLights[0].direction);
+  irradiance = (irradiance - hemisphereLights[0].groundColor * fvDn) * fvSky + fv_bounce(fvWp, fvWn, hemisphereLights[0].groundColor) * fvDn;`
+      : `
+  irradiance *= ${DAY || WORLD.skyFill === "overcast" ? "fvSky" : "fvSky * fvSky * fvSky"};${BOUNCE ? "\n  irradiance += hemisphereLights[0].groundColor * fvGv.y;" : ""}`
+  }${RIVER_GLSL ? "\n  irradiance += fv_riverMist(fvWp, fvWn);" : ""}
 #endif`;
   shader.fragmentShader = shader.fragmentShader
-    .replace("void main() {", `uniform int uFvChan[${SM.lights}]; uniform float uLKind[${SM.lights}];\n${COOKIE_GLSL}\n${ground ? GROUND_GLSL : HM_GLSL + SM_GLSL}\n${RIVER_GLSL}${ground ? "" : RIVER_SHADE_GLSL}\n${DAY ? (ground ? GROUNDVIS_GLSL : shader.fragmentShader.includes("float fv_canH(") ? "" : CANOPY_GLSL) : ""}\nvoid main() {`)
+    .replace("void main() {", `uniform int uFvChan[${SM.lights}]; uniform float uLKind[${SM.lights}];\n${COOKIE_GLSL}\n${ground ? GROUND_GLSL : HM_GLSL + SM_GLSL}\n${RIVER_GLSL}${ground ? "" : RIVER_SHADE_GLSL}\n${DAY ? (ground ? GROUNDVIS_GLSL : (shader.fragmentShader.includes("float fv_canH(") ? "" : CANOPY_GLSL) + (BOUNCE ? BOUNCE_GLSL : "")) : ""}\nvoid main() {`)
     .replace("#include <lights_fragment_begin>", chunk)
     // (in sunlight a glint passes what a half-float picture holds, and a
     // pixel over it turns to infinity, which every pass after drops as black)
@@ -594,48 +609,102 @@ const GLSL_CANSIZE = `vec2(${CANOPY.w.toFixed(2)}, ${CANOPY.d.toFixed(2)})`;
 
 export const CANOPY_GLSL = /* glsl */ `
 uniform sampler2D tCanopy;
-// the height of the highest drawn surface over a spot (-1: nothing there)
-float fv_canH(vec2 xz) {
+// what is drawn over a spot: x the height of its highest surface (-1: nothing
+// there), y of its lowest underside (-1: none, it stands on the ground), z
+// the share of sky the ground under it sees past its edges
+vec3 fv_can(vec2 xz) {
   vec2 uv = (xz - ${GLSL_CAN0}) / ${GLSL_CANSIZE};
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return -1.0;
-  return texture2D(tCanopy, uv).r - 1.0;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec3(-1.0, -1.0, 0.0);
+  return texture2D(tCanopy, uv).rgb - vec3(1.0, 1.0, 0.0);
 }
+float fv_canH(vec2 xz) { return fv_can(xz).x; }
 // How much open sky a point sees past everything drawn round it, weighted
 // toward the side its surface faces: for each of eight ways round, the
 // highest thing within a step of 0.35, 1, 2.6 and 7 m sets how far up the
 // sky starts on that side. Under something (a belly, a deck, an eave) every
 // near step stands above the point and the share falls toward nothing.
+// What stands clear of the ground (a tank on its stand, a table, a panel on
+// its frame) hides only the band of sky between its underside and its top,
+// and a point under it takes the share that comes in past its edges, less
+// the nearer the point is to the underside (bakeCanopy works that out: a
+// room's walls shut it off, legs do not).
 float fv_dayVis(vec3 p, vec3 n) {
   float occ = 0.0, wsum = 0.0;
   for (int k = 0; k < 8; k++) {
     float a = float(k) * 0.7853982 + 0.39;
     vec2 dir = vec2(cos(a), sin(a));
     float w = max(0.0, max(n.y, 0.0) + dot(dir, n.xz) * 0.9) + 0.05;
-    float hz = max(fv_canH(p.xz + dir * 0.35) - p.y, 0.0) / 0.35;
-    hz = max(hz, (fv_canH(p.xz + dir * 1.0) - p.y) / 1.0);
-    hz = max(hz, (fv_canH(p.xz + dir * 2.6) - p.y) / 2.6);
-    hz = max(hz, (fv_canH(p.xz + dir * 7.0) - p.y) / 7.0);
-    occ += w * hz * inversesqrt(1.0 + hz * hz);
+    float hs = 0.0, lo = 99.0, hi = 0.0;
+    for (int j = 0; j < 4; j++) {
+      float d = j == 0 ? 0.35 : j == 1 ? 1.0 : j == 2 ? 2.6 : 7.0;
+      vec2 c = fv_can(p.xz + dir * d).xy - p.y;
+      if (c.x > 0.0) {
+        float r = smoothstep(0.08, 0.3, c.y);
+        hs = max(hs, (1.0 - r) * c.x / d);
+        lo = min(lo, mix(99.0, c.y / (d * 1.6), r));
+        hi = max(hi, r * c.x / d);
+      }
+    }
+    float sS = hs * inversesqrt(1.0 + hs * hs);
+    occ += w * (sS + max(hi * inversesqrt(1.0 + hi * hi) - max(lo * inversesqrt(1.0 + lo * lo), sS), 0.0));
     wsum += w;
   }
   float vis = clamp(1.0 - occ / wsum, 0.0, 1.0);
-  // straight overhead: a point with something over it sees no zenith (read
-  // a little further out from a wall than the point itself, or the wall's
-  // own top, a map cell away, would count as a roof over its face)
-  float roof = smoothstep(0.04, 0.5, fv_canH(p.xz + n.xz * 0.16) - p.y);
-  return vis * mix(1.0, 0.62, roof);
+  // straight overhead (read a little further out from a wall than the point
+  // itself, or the wall's own top, a map cell away, would count as a roof
+  // over its face): under something solid no zenith, under a cover its share
+  vec3 c0 = fv_can(p.xz + n.xz * 0.16);
+  float over = step(0.04, c0.x - p.y) * smoothstep(0.08, 0.3, c0.y - p.y);
+  float q = clamp((c0.y - p.y) / max(c0.y, 0.1), 0.0, 1.0);
+  return mix(vis * mix(1.0, 0.62, smoothstep(0.04, 0.5, c0.x - p.y)), min(vis, c0.z * q * q), over);
 }
 `;
 
 const GROUNDVIS_GLSL = /* glsl */ `
 uniform sampler2D tGroundVis;
-float fv_groundVis(vec2 xz) {
+// x: the ground's share of the sky; y: (a clear sun) what comes back down on it off whatever hides the rest
+vec2 fv_groundVis2(vec2 xz) {
   vec2 uv = (xz - ${GLSL_CAN0}) / ${GLSL_CANSIZE};
-  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return 1.0;
-  return texture2D(tGroundVis, uv).r;
+  if (uv.x < 0.0 || uv.y < 0.0 || uv.x > 1.0 || uv.y > 1.0) return vec2(1.0, 0.0);
+  return texture2D(tGroundVis, uv).rg;
 }
+float fv_groundVis(vec2 xz) { return fv_groundVis2(xz).x; }
 `;
 export { GROUNDVIS_GLSL };
+
+// one triangle over the whole of a target, drawn with `material`
+function fill(renderer, target, material) {
+  const tri = new THREE.BufferGeometry();
+  tri.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
+  const quad = new THREE.Mesh(tri, material), s = new THREE.Scene();
+  quad.frustumCulled = false;
+  s.add(quad);
+  renderer.setRenderTarget(target);
+  renderer.render(s, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
+  tri.dispose();
+  material.dispose();
+}
+const MAP_VERT = /* glsl */ `varying vec2 vUv; varying vec2 vXz; void main() { vUv = position.xy * 0.5 + 0.5; vXz = ${GLSL_CAN0} + vUv * ${GLSL_CANSIZE}; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
+
+// the ground's share of sky from the canopy map and, with the bounce map, of
+// the light that comes back down on it: what hides its sky is taken for a
+// mid-grey thing lit by the ground about it
+function groundShare(renderer, vis, canopy, bounce = null, even = 1) {
+  fill(renderer, vis, new THREE.ShaderMaterial({
+    uniforms: { tCanopy: { value: canopy }, tBounce: { value: bounce } },
+    vertexShader: MAP_VERT,
+    fragmentShader: /* glsl */ `
+${CANOPY_GLSL}
+uniform sampler2D tBounce;
+varying vec2 vUv; varying vec2 vXz;
+void main() {
+  float v = fv_dayVis(vec3(vXz.x, 0.03, vXz.y), vec3(0.0, 1.0, 0.0));
+  gl_FragColor = vec4(v, ${bounce ? `0.5 * (1.0 - v) * dot(textureLod(tBounce, vec2(vUv.x, 1.0 - vUv.y), 4.0).rgb, vec3(0.2126, 0.7152, 0.0722)) / ${even.toFixed(1)}` : "0.0"}, 0.0, 1.0);
+}`,
+    depthTest: false,
+    depthWrite: false,
+  }));
+}
 
 /**
  * Draw the canopy map from `scene`: every mesh that casts a shadow (the
@@ -643,17 +712,20 @@ export { GROUNDVIS_GLSL };
  * ground, which marks itself with material.userData.snow; nor a mesh marked
  * userData.noCanopy: poles, stakes, ropes and wires, which hide almost no sky
  * and on a 12.5 cm grid would only roof their own sides) is drawn top-down,
- * keeping the highest surface. Then the ground's share of sky from it.
- * Returns { canopy, groundVis } (textures), and the targets.
+ * keeping the highest surface and the lowest face that looks down (a thing
+ * with none is taken to stand on the ground). Then the ground's share of
+ * sky from it. Returns { canopy, groundVis } (textures), and the targets.
  */
 export function bakeCanopy(renderer, scene) {
   const nx = Math.round(CANOPY.w / CANOPY.cell), nz = Math.round(CANOPY.d / CANOPY.cell);
-  const opts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false };
-  const can = new THREE.WebGLRenderTarget(nx, nz, { ...opts, depthBuffer: true });
-  const vis = new THREE.WebGLRenderTarget(nx, nz, { ...opts, type: THREE.UnsignedByteType, depthBuffer: false });
+  const opts = { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false, depthBuffer: false };
+  const raw = new THREE.WebGLRenderTarget(nx, nz, { ...opts, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter });
+  const can = new THREE.WebGLRenderTarget(nx, nz, opts);
+  const vis = new THREE.WebGLRenderTarget(nx, nz, { ...opts, type: THREE.UnsignedByteType });
   const top = new THREE.ShaderMaterial({
-    // straight down, whatever camera draws it: x across the map, z up it,
-    // and the highest surface nearest (the depth test keeps it)
+    // straight down, whatever camera draws it: x across the map, z up it;
+    // the greatest of each is kept (z up the map turns a face that looks
+    // down to the front)
     vertexShader: /* glsl */ `
 varying float vY;
 void main() {
@@ -663,11 +735,16 @@ void main() {
 #endif
   vec4 wp = modelMatrix * lp;
   vY = wp.y;
-  vec2 q = (wp.xz - ${GLSL_CAN0}) / ${GLSL_CANSIZE} * 2.0 - 1.0;
-  gl_Position = vec4(q, 1.0 - 2.0 * clamp((wp.y + 2.0) / 64.0, 0.0, 1.0), 1.0);
+  gl_Position = vec4((wp.xz - ${GLSL_CAN0}) / ${GLSL_CANSIZE} * 2.0 - 1.0, 0.0, 1.0);
 }`,
-    fragmentShader: /* glsl */ `varying float vY; void main() { gl_FragColor = vec4(vY + 1.0, 0.0, 0.0, 1.0); }`,
+    fragmentShader: /* glsl */ `varying float vY; void main() { gl_FragColor = vec4(vY + 1.0, gl_FrontFacing ? 64.0 - vY : 0.0, 0.0, 1.0); }`,
     side: THREE.DoubleSide,
+    depthTest: false,
+    depthWrite: false,
+    blending: THREE.CustomBlending,
+    blendEquation: THREE.MaxEquation,
+    blendSrc: THREE.OneFactor,
+    blendDst: THREE.OneFactor,
   });
   const hidden = [];
   scene.traverse((o) => {
@@ -684,42 +761,109 @@ void main() {
   const override = scene.overrideMaterial, bg = scene.background;
   scene.overrideMaterial = top;
   scene.background = null;
-  renderer.setRenderTarget(can);
+  renderer.setRenderTarget(raw);
   renderer.setClearColor(0x000000, 0);
   renderer.autoClear = true;
-  const cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   // three.js still culls against the camera: nothing may be culled here
   const culled = [];
   scene.traverse((o) => o.frustumCulled && (culled.push(o), (o.frustumCulled = false)));
-  renderer.render(scene, cam);
+  renderer.render(scene, new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1));
   for (const o of culled) o.frustumCulled = true;
   scene.overrideMaterial = override;
   scene.background = bg;
   for (const o of hidden) o.visible = true;
-  // the ground's share of sky, from the map, once
-  const visMat = new THREE.ShaderMaterial({
-    uniforms: { tCanopy: { value: can.texture } },
-    vertexShader: /* glsl */ `varying vec2 vXz; void main() { vXz = ${GLSL_CAN0} + (position.xy * 0.5 + 0.5) * ${GLSL_CANSIZE}; gl_Position = vec4(position.xy, 0.0, 1.0); }`,
+  // The underside as a height like the top (the two then blend alike between
+  // cells), and for every cell under a cover the share of sky the ground
+  // there sees: sixteen ways out, cell by cell for 7 m, to where the cover
+  // ends (the sky comes in under that edge) or something stands to the
+  // ground under it (a wall: nothing comes in that way).
+  fill(renderer, can, new THREE.ShaderMaterial({
+    uniforms: { tRaw: { value: raw.texture } },
+    vertexShader: MAP_VERT,
     fragmentShader: /* glsl */ `
-${CANOPY_GLSL}
-varying vec2 vXz;
-void main() { gl_FragColor = vec4(fv_dayVis(vec3(vXz.x, 0.03, vXz.y), vec3(0.0, 1.0, 0.0)), 0.0, 0.0, 1.0); }`,
+uniform sampler2D tRaw; varying vec2 vUv;
+vec2 at(vec2 uv) { vec4 c = texture2D(tRaw, uv); return vec2(c.r, c.g > 0.0 ? max(65.0 - c.g, 0.0) : 0.0) - 1.0; }
+void main() {
+  vec2 c = at(vUv);
+  float open = 0.0;
+  if (c.y > 0.08) {
+    for (int k = 0; k < 16; k++) {
+      float a = (float(k) + 0.5) * 0.3926991, s = 0.0;
+      for (int j = 1; j <= 112; j++) {
+        vec2 uv = vUv + vec2(cos(a), sin(a)) * float(j) * ${CANOPY.cell.toFixed(4)} / ${GLSL_CANSIZE};
+        vec2 q = at(uv);
+        if (min(uv.x, uv.y) < 0.0 || max(uv.x, uv.y) > 1.0 || q.x < c.y - 0.05) { s = c.y / (float(j) * ${CANOPY.cell.toFixed(4)}); break; }
+        if (q.y < 0.08 && q.x > 0.7 * c.y) break;
+      }
+      open += s * s / (1.0 + s * s) / 16.0;
+    }
+  }
+  gl_FragColor = vec4(c + 1.0, open, 1.0);
+}`,
     depthTest: false,
     depthWrite: false,
-  });
-  const tri = new THREE.BufferGeometry();
-  tri.setAttribute("position", new THREE.Float32BufferAttribute([-1, -1, 0, 3, -1, 0, -1, 3, 0], 3));
-  const quad = new THREE.Mesh(tri, visMat);
-  quad.frustumCulled = false;
-  const s = new THREE.Scene();
-  s.add(quad);
-  renderer.setRenderTarget(vis);
-  renderer.render(s, cam);
+  }));
+  groundShare(renderer, vis, can.texture);
   renderer.setRenderTarget(before);
   renderer.autoClear = auto;
   renderer.setClearColor(col, alpha);
   top.dispose();
-  visMat.dispose();
-  tri.dispose();
+  raw.dispose();
   return { canopy: can.texture, groundVis: vis.texture, targets: [can, vis], size: [nx, nz] };
+}
+
+// Under a clear sun most of what lights a thing's underside and its shaded
+// walls has come off the ground: bright and the ground's own colour beside
+// sunlit paving, dim over a patch in shadow. So the lit ground is drawn once
+// from straight above, with all that stands more than a hand over it left
+// out (the patch under a tank is drawn in the tank's shadow), and kept with
+// its mips: a face reads it a little way out along its own facing, blurred
+// by its height over the ground. Where the map has no ground (past the
+// place's edge) the even ground of the sky's fill stands in.
+export const BOUNCE_GLSL = /* glsl */ `
+uniform sampler2D tBounce; uniform vec3 uBounce; uniform vec3 uBounceAdd;
+// the light a face at p turned straight down would take from the ground (lux)
+vec3 fv_bounce(vec3 p, vec3 n, vec3 far) {
+  float h = max(p.y, 0.0);
+  vec2 uv = (p.xz + n.xz * (0.3 + h) - ${GLSL_CAN0}) / ${GLSL_CANSIZE};
+  vec2 e = min(uv, 1.0 - uv);
+  vec4 b = textureLod(tBounce, vec2(uv.x, 1.0 - uv.y), log2((0.4 + 1.5 * h) / ${(CANOPY.cell * 2).toFixed(4)})) * step(0.0, min(e.x, e.y));
+  return b.rgb * uBounce + b.a * uBounceAdd + (1.0 - b.a) * far;
+}
+`;
+
+/**
+ * Draw the bounce map (BOUNCE_GLSL) from the lit `scene`, the sun's shadows
+ * in it, leaving out `hide` (the sky) and any mesh marked userData.noBounce;
+ * then the ground's own share of it into the ground map (`canopy` is what
+ * bakeCanopy returned; `even` the open ground's own brightness, cd/m2, which
+ * the sky's fill takes for its lower half). Returns the map's target.
+ */
+export function bakeBounce(renderer, scene, canopy, hide = [], even = 1) {
+  const cell = CANOPY.cell * 2;
+  const rt = new THREE.WebGLRenderTarget(Math.round(CANOPY.w / cell), Math.round(CANOPY.d / cell), { type: THREE.HalfFloatType, format: THREE.RGBAFormat, minFilter: THREE.LinearMipmapLinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: true });
+  const cam = new THREE.OrthographicCamera(-CANOPY.w / 2, CANOPY.w / 2, CANOPY.d / 2, -CANOPY.d / 2, 0, 0.5);
+  cam.up.set(0, 0, -1);
+  cam.position.set(CANOPY.x0 + CANOPY.w / 2, 0.2, CANOPY.z0 + CANOPY.d / 2);
+  cam.lookAt(cam.position.x, -1, cam.position.z);
+  const hidden = [];
+  scene.traverse((o) => {
+    if (o.visible && (o.isPoints || o.isLine || o.isSprite || o.userData.noBounce || hide.includes(o))) {
+      o.visible = false;
+      hidden.push(o);
+    }
+  });
+  const before = renderer.getRenderTarget(), auto = renderer.autoClear, col = new THREE.Color(), alpha = renderer.getClearAlpha();
+  renderer.getClearColor(col);
+  renderer.setRenderTarget(rt);
+  renderer.setClearColor(0x000000, 0);
+  renderer.autoClear = true;
+  renderer.shadowMap.needsUpdate = true;
+  renderer.render(scene, cam);
+  for (const o of hidden) o.visible = true;
+  groundShare(renderer, canopy.targets[1], canopy.canopy, rt.texture, even);
+  renderer.setRenderTarget(before);
+  renderer.autoClear = auto;
+  renderer.setClearColor(col, alpha);
+  return rt;
 }

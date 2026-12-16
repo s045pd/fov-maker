@@ -10,7 +10,7 @@
 // a step may go (stepTo, free, clearance).
 import * as THREE from "three";
 import { BODY, WORLD } from "./config.js";
-import { toSolid, pushOut, gapTo, pathAt as along, pathClearance } from "./engine.js";
+import { toSolid, pushOut, gapTo, pathAt as along, pathClearance, walkTimeline } from "./engine.js";
 
 export const EYE = BODY.eye;
 
@@ -31,9 +31,14 @@ function smoothNoise(t, seed) {
  * (pos, dt) => void for anything else that moves the body (wind in the open,
  * a slope, a conveyor). onEngage: called when a gamepad takes over.
  * heightAt: (x, z) => metres, where feet stand on uneven ground (config.js
- * WORLD.terrain; flat ground at 0 without it).
+ * WORLD.terrain; flat ground at 0 without it). stops: where the page's own
+ * walk stands still (PLACE.stops: [{ at, for, look }], `at` a point of the
+ * path, `for` seconds, `look` [x, y, z] the thing the walker turns to while
+ * standing there); with any, the walk goes at BODY.walk and stands at its
+ * last point for what is left of the stage (engine.js walkTimeline), and
+ * rest: { look } says what is looked at from there.
  */
-export function createPlayer({ camera, canvas, colliders, path, shots = [], gusts = 0, calm = false, bounds = WORLD.walk, push = null, onEngage = null, heightAt = null }) {
+export function createPlayer({ camera, canvas, colliders, path, shots = [], gusts = 0, calm = false, bounds = WORLD.walk, push = null, onEngage = null, heightAt = null, stops = null, rest = null }) {
   const floorAt = heightAt ?? (() => 0);
   // the feet's height, eased so a step down a lump does not jolt the camera
   let feet = null;
@@ -100,7 +105,7 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
   canvas.addEventListener("touchend", endTouch);
   canvas.addEventListener("touchcancel", endTouch);
 
-  const solids = colliders.map(toSolid);
+  let solids = colliders.map(toSolid);
   const collide = (p, r = 0.38) => {
     pushOut(p, solids, r);
     p.z = Math.max(bounds.z0, Math.min(bounds.z1, p.z));
@@ -122,6 +127,14 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
   const padSays = (pad) => pad.axes.some((v) => Math.abs(v) > 0.3) || !!pad.buttons[0]?.pressed;
 
   const pathAt = (u) => along(PATH, u);
+  // the walk with its stops, laid out once for the stage's length
+  const STOPS = stops?.length ? stops : null;
+  let laid = null, walkYaw = null, walkT = 0;
+  const walkOf = (duration) => (laid && laid.duration === duration ? laid : (laid = Object.assign(walkTimeline(PATH, { speed: BODY.walk, stops: STOPS, duration }), { duration })));
+  // an angle's short way round: a walk that heads up +z has its heading at
+  // the seam of atan2, and a turn taken the long way is a spin on the spot
+  const short = (a) => a - Math.round(a / (Math.PI * 2)) * Math.PI * 2;
+  const ease = (x) => x * x * (3 - 2 * x);
 
   const tmpQ = new THREE.Quaternion();
   const eul = new THREE.Euler(0, 0, 0, "YXZ");
@@ -154,6 +167,10 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
     },
     /** Where feet stand at (x, z): the scene's ground (0 on flat ground). */
     groundAt: (x, z) => floorAt(x, z),
+    /** What stops a walker has changed: the solids as they now are. */
+    resolid(list) {
+      solids = list.map(toSolid);
+    },
     engage() {
       engaged = true;
       shot = null;
@@ -270,6 +287,33 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
         }
         if (push) push(pos, dt);
         collide(pos);
+      } else if (STOPS) {
+        // the walk the page plays by itself, standing where the place says
+        const w = walkOf(duration).at(t % duration);
+        pos.set(w.x, 0, w.z);
+        collide(pos);
+        const [x0, z0] = pathAt(Math.max(0, w.u - 0.01)), [x2, z2] = pathAt(Math.min(1, w.u + 0.02));
+        const heading = Math.atan2(-(x2 - x0), -(z2 - z0));
+        // walking, the chest wanders with the walker's interest; standing, it
+        // turns to what the stop is for and holds there
+        const k = ease(w.stand), seen = (w.stop >= 0 ? (STOPS[w.stop] ?? rest) : null)?.look;
+        yaw = heading + smoothNoise(t * 0.25, 1) * (0.35 - 0.3 * k);
+        pitch = -0.04 + smoothNoise(t * 0.21, 5) * (0.08 - 0.06 * k);
+        if (heightAt) pitch += Math.atan((floorAt(x2, z2) - floorAt(w.x, w.z)) / Math.max(0.3, Math.hypot(x2 - w.x, z2 - w.z))) * 0.55 * (1 - k);
+        if (seen) {
+          const dx = seen[0] - w.x, dz = seen[2] - w.z;
+          yaw += short(Math.atan2(-dx, -dz) - heading) * k;
+          pitch += (Math.max(BODY.pitch[0], Math.min(BODY.pitch[1], Math.atan2(seen[1] - (floorAt(w.x, w.z) + EYE), Math.hypot(dx, dz)))) + 0.04) * k;
+        }
+        // a body turns at a body's rate (125 degrees a second at most), and
+        // where the stage jumps (the walk beginning again, a capture's seek)
+        // the body is simply there, facing its way
+        const jump = walkYaw === null || t < walkT || t - walkT > 0.5;
+        walkYaw = jump ? yaw : walkYaw + Math.max(-2.2 * dt, Math.min(2.2 * dt, short(yaw - walkYaw)));
+        walkT = t;
+        if (jump) (yawS = walkYaw), (pitchS = pitch);
+        yaw = yawS + short(walkYaw - yawS);
+        speed = w.speed;
       } else {
         // the walk the page plays by itself
         const u = (t % duration) / duration;
@@ -292,11 +336,16 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
       phase += dt * freq * Math.PI * 2 * Math.min(1, speed / 1.2);
       // calm (reduced motion): no step bounce, sway or buffeting
       const amp = calm ? 0 : Math.min(1, speed / BODY.walk) * (speed > 2.4 ? 1.7 : 1);
-      const bob = Math.cos(phase) * (G.bob ?? 0.018) * amp;
-      const sway = Math.sin(phase * 0.5) * (G.sway ?? 0.014) * amp;
+      // a body that stands is not a tripod: the chest rises with each breath
+      // and the weight shifts from foot to foot (G.breath: metres of rise, 0
+      // for none), whether the page's own walk has stopped or a visitor has
+      const idle = calm ? 0 : (1 - Math.min(1, speed / BODY.walk)) * ((G.breath ?? 0.004) / 0.004);
+      const breath = Math.sin(t * 1.7) * idle;
+      const bob = Math.cos(phase) * (G.bob ?? 0.018) * amp + breath * 0.004;
+      const sway = Math.sin(phase * 0.5) * (G.sway ?? 0.014) * amp + smoothNoise(t * 0.45, 21) * 0.007 * idle;
       // body weight: the torso turns after the input, not with it
       const k = 1 - Math.exp(-dt / BODY.lag);
-      yawS += (yaw - yawS) * k;
+      yawS += short(yaw - yawS) * k;
       pitchS += (pitch - pitchS) * k;
       // wind: slow lean plus gust-driven buffeting
       const gust = Math.max(0, smoothNoise(t * 0.33, 11)) * storm;
@@ -310,9 +359,9 @@ export function createPlayer({ camera, canvas, colliders, path, shots = [], gust
       feet = feet === null || dt > 0.5 ? ground : feet + (ground - feet) * (1 - Math.exp(-dt / 0.12));
       camera.position.set(pos.x, feet + EYE + bob, pos.z).addScaledVector(right, sway);
       eul.set(
-        pitchS + Math.sin(phase) * 0.004 * amp + buffet * 0.7,
-        yawS + Math.sin(phase * 0.5) * 0.012 * amp + buffet,
-        Math.sin(phase * 0.5) * 0.012 * amp + lean + buffet * 1.3,
+        pitchS + Math.sin(phase) * 0.004 * amp + buffet * 0.7 + Math.sin(t * 1.7 + 0.6) * 0.004 * idle,
+        yawS + Math.sin(phase * 0.5) * 0.012 * amp + buffet + smoothNoise(t * 0.3, 25) * 0.006 * idle,
+        Math.sin(phase * 0.5) * 0.012 * amp + lean + buffet * 1.3 + smoothNoise(t * 0.36, 27) * 0.004 * idle,
       );
       tmpQ.setFromEuler(eul);
       camera.quaternion.copy(tmpQ);

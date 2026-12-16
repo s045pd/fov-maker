@@ -148,7 +148,7 @@ How it is made, and what it took to make it hold (second scene, 1.0.7):
 
 Lettering is where a place becomes a particular place, so write what would really be there: load limits, a bay number, an inspection date, a no-smoking notice, a phone number that cannot exist. And:
 
-- **Every name is invented.** Makers on data plates, operators, tyre patterns, a depot's initials. Search each name you coin before shipping it and change it if a real company answers. No real brands, makers, operators or logos, ever.
+- **Every name is invented.** Makers on data plates, operators, tyre patterns, a depot's initials. Search each name you coin and change it if a real company answers. No real brands, makers, operators or logos, ever. Search them before the line drawing gets its yes, not before shipping: lettering is part of the shape it is cut into, so a name changed after the yes changes a drawn piece and is a new round (the first clear-day scene renamed a radio's maker and a solar heater's at release, and three badges took a round of their own). One letter from a real name is that name: KALLIMOR on a radio reads as Karrimor, TARRASOL on a heater as Terrasol.
 - **Codes follow their real format** when one exists (the first scene's container codes carry valid check digits), with made-up company codes.
 - **Use the page's fonts.** The outlines are traced from the face the page has loaded; adding a font file costs the file budget and a network round trip.
 

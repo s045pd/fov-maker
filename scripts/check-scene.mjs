@@ -414,14 +414,15 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
     //       still the same view, while the picture's border, which the second
     //       drawing does not reach, is the same picture;
     //     - by day, with the air back, the middle jumps less from frame to
-    //       frame than with ?airbox=0.
+    //       frame than with ?airbox=0, wherever the air adds a jump of its
+    //       own (a clear day's dry air may add none: nothing to average).
     //     Measured at 640 x 416 in software WebGL. whiteout-polar-station (by
     //     day): edges 1.079 times as strong, the frames 2.12 of 255 apart, a
     //     border identical to the last bit, 0.62 times the jump. The kit's
     //     night sample: 1.026 and 0.56. Each line was shown to fail on a copy
     //     of the scene with the fault put in: the second drawing made but not
     //     used (1.000), looked up 2% away from where it was drawn (7.13
-    //     apart), the air's range worked out but not added (1.00). Four pages
+    //     apart), the air's range worked out but not added (1.00). Five pages
     //     by day and two by night, about a minute each.
     if (wants("live")) {
       const W = 640, H = 416, RUN = 14, APART = 4;
@@ -489,9 +490,21 @@ export async function checkScene({ slug, root, output, quick = false, only = nul
         const c = await walkTo(airy, 4, mid);
         assert.equal(c.s.airKept, true, "by day a live frame keeps the air's mottle out of the old picture's range (post.js AIRBOX)");
         const d = await walkTo(`${airy}&airbox=0`, 4, mid);
-        const calmer = jump(c.frames) / jump(d.frames);
-        assert.ok(calmer <= 0.8, `with the air on, the middle of a walking frame jumps ${calmer.toFixed(2)} times as much from frame to frame as with ?airbox=0: the air's mottle is not being averaged away`);
-        air = { jump: Number(jump(c.frames).toFixed(2)), without: Number(jump(d.frames).toFixed(2)) };
+        // What the air's mottle adds to the jump, against the same frames with
+        // the air out of the way: a clear sun's dry air may add none, and then
+        // there is nothing for the box to average (clear-day-nuclear-blast,
+        // air 0.00016 a metre: 1.507 without air, 1.496 with it and with
+        // ?airbox=0 alike, and still 1.517 and 1.524 at twenty times the air).
+        // A tenth of the jump without air is the line: an overcast day's air
+        // adds well over half (whiteout-polar-station: 0.62 times the jump
+        // with the box), so a broken box there still reads 1.00 and fails.
+        const q = await walkTo(still, 4, mid);
+        const quiet = jump(q.frames), own = jump(d.frames) - quiet;
+        if (own > 0.1 * quiet) {
+          const calmer = jump(c.frames) / jump(d.frames);
+          assert.ok(calmer <= 0.8, `with the air on, the middle of a walking frame jumps ${calmer.toFixed(2)} times as much from frame to frame as with ?airbox=0: the air's mottle is not being averaged away`);
+          air = { jump: Number(jump(c.frames).toFixed(2)), without: Number(jump(d.frames).toFixed(2)), noAir: Number(quiet.toFixed(2)) };
+        } else air = { mottle: "none to average: the air adds no jump of its own", noAir: Number(quiet.toFixed(2)), withAir: Number(jump(d.frames).toFixed(2)) };
       }
       // A screen with more pixels than the picture (a laptop's): the picture is
       // built nearer the screen's own (engine.js PICTURE), a machine that falls

@@ -264,12 +264,13 @@ export function buildLights({ scene, list, quality, channels, ambient = {} }) {
         }
       }
       if (!flames) return redraw;
+      // (a flame the place has not lit yet, or is letting die: its `gain`, 0 to 1, set by the place in update through rig.lamps)
       for (let k = 0; k < assigned.length; k++) {
         const ix = assigned[k], info = list[ix];
-        if (info.flicker > 0) lights[k].intensity = info.cd * flameAt(t, ix, info.flicker);
+        if (info.flicker > 0) lights[k].intensity = info.cd * (info.gain ?? 1) * flameAt(t, ix, info.flicker);
       }
       const col = lightU?.uLCol.value;
-      if (col) for (let i = 0; i < Math.min(list.length, col.length); i++) if (list[i].flicker > 0) col[i].set(list[i].color.r, list[i].color.g, list[i].color.b).multiplyScalar(list[i].cd * flameAt(t, i, list[i].flicker));
+      if (col) for (let i = 0; i < Math.min(list.length, col.length); i++) if (list[i].flicker > 0) col[i].set(list[i].color.r, list[i].color.g, list[i].color.b).multiplyScalar(list[i].cd * (list[i].gain ?? 1) * flameAt(t, i, list[i].flicker));
       return redraw;
     },
   };
