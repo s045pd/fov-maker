@@ -18,6 +18,7 @@
 //   node <skill>/scripts/sketch.mjs <slug> --skip "their words" | --skip-walk "their words"
 //   node <skill>/scripts/sketch.mjs <slug | kit> --over <lookdev round folder>
 //   node <skill>/scripts/sketch.mjs <slug | kit> --live <dir>
+//   node <skill>/scripts/sketch.mjs <slug | kit> --objects [name or number,...] [--out <dir>]
 //
 // The sketch file is <app>/scripts/showcase/sketch-<slug>.json (the kit's
 // is scripts/sketch/kit.json): the labels and the six sentences the drawing
@@ -42,6 +43,10 @@
 // sketch as a place to walk in, the same lines drawn live in the browser:
 // <dir>/site, static files for any host (its index.html opens it), and
 // <dir>/live-*.png, a look at it running (the tour, frame 3, a few steps).
+// --objects draws each of the scene's things on its own (scene.js OBJECTS and
+// buildObject), from the front, the back, both sides and above, measured, and
+// from three-quarters: <out>/objects/NN-<name>.png and index.png. A way to
+// agree each thing's shape and detail one by one; not a round.
 import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -419,6 +424,65 @@ export async function exportLive(slug, dir, { root } = {}) {
   }
 }
 
+/**
+ * Each of the scene's things on its own (scene.js OBJECTS: { name, note,
+ * build, close }), built alone at the origin and drawn from every side,
+ * measured (draw.js objectSheet): <out>/objects/NN-<name>.png, one sheet a
+ * thing, and index.png, all of them from three-quarters on one page. Drawn
+ * for agreeing each thing's shape and detail; not a round, and nothing is
+ * recorded. only: names or numbers to draw (all when empty).
+ */
+export async function drawObjects(slug, { out, root, only = [], date = today() } = {}) {
+  const browser = await launch();
+  const { server, url } = await serve(slug, root);
+  const dir = path.join(outDir(slug, out), "objects");
+  mkdirSync(dir, { recursive: true });
+  const t0 = Date.now(), done = [], problems = [];
+  try {
+    const page = await browser.newPage({ viewport: { width: 2400, height: 1600 }, deviceScaleFactor: 1 });
+    page.on("pageerror", (e) => problems.push(`page: ${e.message}`));
+    page.on("console", (m) => m.type() === "error" && problems.push(`console: ${m.text().slice(0, 400)}`));
+    await openLines(page, url(`${LINES}&object=0`)).catch((e) => {
+      throw new Error(`${slug} did not build its first thing: ${problems.join(" | ") || e.message}`);
+    });
+    const list = await page.evaluate(() => window.__SKETCH__.objects());
+    if (!list.length) throw new Error(`${slug}'s scene.js has no OBJECTS (and buildObject) to draw one by one`);
+    const want = only.length ? list.map((o, i) => i).filter((i) => only.some((w) => String(w) === String(i + 1) || String(w).toLowerCase() === list[i].name.toLowerCase())) : list.map((o, i) => i);
+    for (const i of want) {
+      if (i > 0 || want[0] !== 0 || done.length) {
+        await page.goto(url(`${LINES}&object=${i}`), { waitUntil: "load" });
+        await page.waitForFunction(() => window.__SKILLBAY__?.lines || document.getElementById("fallback")?.hidden === false, null, { timeout: 180000 });
+        await page.addScriptTag({ type: "module", url: "/__sketch/draw.js" });
+        await page.waitForFunction(() => window.__SKETCH__, null, { timeout: 60000 });
+      }
+      const r = await page.evaluate((o) => window.__SKETCH__.objectSheet(o), { date });
+      const name = `${String(i + 1).padStart(2, "0")}-${r.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "")}`;
+      const file = path.join(dir, `${name}.png`);
+      await page.locator("#sheet").screenshot({ path: file });
+      const thumb = path.join(dir, `.${name}-thumb.png`);
+      writeFileSync(thumb, b64(r.thumb));
+      done.push({ n: i + 1, ...r, file, thumb });
+    }
+    // all of them on one page, from three-quarters, numbered
+    const tw = 560, th = 420, cols = 4, gap = 16, cap = 34, rows = Math.ceil(done.length / cols);
+    const tiles = [];
+    for (const [k, d] of done.entries()) {
+      const x = gap + (k % cols) * (tw + gap), y = gap + Math.floor(k / cols) * (th + cap + gap);
+      tiles.push({ input: await sharp(d.thumb).resize(tw, th).png().toBuffer(), left: x, top: y });
+      const label = `${d.n} · ${d.name} · ${d.size.map((v) => (v * 1000).toFixed(0)).join(" × ")} mm`.replace(/[&<>]/g, "");
+      tiles.push({ input: Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="${tw}" height="${cap}"><text x="4" y="23" font-family="Arial, sans-serif" font-size="18" font-weight="600" fill="#24262b">${label}</text></svg>`), left: x, top: y + th });
+      rmSync(d.thumb, { force: true });
+    }
+    const index = path.join(dir, "index.png");
+    await sharp({ create: { width: gap + cols * (tw + gap), height: gap + rows * (th + cap + gap), channels: 3, background: "#f5f2ea" } }).composite(tiles).png().toFile(index);
+    await page.close();
+    return { dir, index, objects: done.map(({ thumb, ...d }) => d), seconds: Number(((Date.now() - t0) / 1000).toFixed(1)), problems };
+  } finally {
+    await server.close();
+    await browser.close();
+  }
+}
+
 export { heldTo, differences, stage };
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
@@ -435,6 +499,14 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
     console.log(`looks: ${r.shots.join(" ")}`);
     for (const p of r.problems) console.log(`PROBLEM ${p}`);
     process.exit(r.problems.length || r.look.walk.mode !== "walk" || r.look.frame.mode !== "frame" ? 1 : 0);
+  }
+  if (flags.objects) {
+    const only = flags.objects === true ? [] : String(flags.objects).split(",").map((v) => v.trim()).filter(Boolean);
+    const r = await drawObjects(slug, { out: flags.out, root: flags.root, only });
+    for (const o of r.objects) console.log(`${String(o.n).padStart(2)} ${o.name}: ${o.size.map((v) => (v * 1000).toFixed(0)).join(" x ")} mm, ${o.pieces} pieces, ${o.triangles} triangles, ${o.views} views: ${o.file}`);
+    console.log(`${r.objects.length} things in ${r.seconds} s; all of them: ${r.index}`);
+    for (const p of r.problems) console.log(`PROBLEM ${p}`);
+    process.exit(r.problems.length ? 1 : 0);
   }
   if (flags.over) {
     const r = await overlay(slug, path.resolve(String(flags.over)), null, flags.root);

@@ -9,16 +9,17 @@ import { marks } from "./kit.js";
 import { createStage, captureMode, reducedMotion, seeded, hashSeed, fontsReady } from "../_shared/stage.js";
 import { BRIEF, BODY, WEATHER, WORLD, DAY, SOUNDSCAPE, ASKED } from "./config.js";
 import { LAMPS, BLOCKERS, PLACE, PATH, SHOTS, buildPlace } from "./scene.js";
+import * as SCENE from "./scene.js";
 import { createMirror, buildGround, buildSnowGround } from "./ground.js";
 import { lightList, buildLights, lightUniforms, buildGlare, buildFlames, MAX_VOL_LIGHTS } from "./lights.js";
 import { bakeAirLight, MEDIA } from "./air.js";
-import { buildSky, bakeEnvironment, createLightning, buildSun, DAY_AIR, DAY_SNOW, SUN } from "./sky.js";
+import { buildSky, bakeEnvironment, reflectPlace, createLightning, buildSun, DAY_AIR, DAY_SNOW, SUN } from "./sky.js";
 import { buildRain, buildCinders, buildSplashes, buildStreams, buildSnow } from "./rain.js";
 import { createSound } from "./sound.js";
 import { createPost } from "./post.js";
 import { createPlayer, walkThroughs } from "./player.js";
 import { detectQuality, drawsInSoftware, drawsOnCpu, renderScale, pixelBudget, linksFasterTwice } from "./quality.js";
-import { buildHeightmap, buildFlowMap, bakeShadowMaps, bakeCanopy, SM, HM, FIELD_STEPS, withHeightShadow } from "./shadows.js";
+import { buildHeightmap, buildFlowMap, bakeShadowMaps, bakeCanopy, bakeBounce, SM, HM, FIELD_STEPS, withHeightShadow } from "./shadows.js";
 import { shadowCeiling, fieldCeiling, lensFill, PICTURE } from "./engine.js";
 import { attachVr } from "./vr.js";
 import { RIVER, buildRiver, riverSolids, withRiverMist } from "./river.js";
@@ -35,6 +36,9 @@ const BARE = DEBUG === "raw" || DEBUG === "day";
 // bake, light, weather or frame, and hands it to scripts/sketch.mjs, which
 // draws it in lines and fingerprints it, or lets it be walked in lines (references/sketch.md)
 const LINES = params.get("lines") === "1";
+// (?lines=1&object=N: the scene's thing N alone at the origin, scene.js
+// OBJECTS and buildObject, for its drawing from every side: sketch.mjs --objects)
+const OBJECT = LINES && params.has("object") && SCENE.OBJECTS?.length && SCENE.buildObject ? Math.max(0, Math.min(SCENE.OBJECTS.length - 1, Number(params.get("object")) | 0)) : null;
 // what was asked at the brief (config.js ASKED): no headset, or no sound at all
 const NO_VR = ASKED?.vr?.want === false;
 const SILENT = ASKED?.sound?.by === "none";
@@ -136,6 +140,10 @@ const uniforms = {
   uWindV: { value: new THREE.Vector3(windDir.x, 0, windDir.y).multiplyScalar(WEATHER.windSpeed * 0.75) },
   uFlash: { value: 0 },
   uFlashDir: { value: new THREE.Vector3(0, 0.5, -1).normalize() },
+  // a clear day's sky as the place changes it (sky.js): its light scaled, and
+  // a veil over it (smoke, dust: its radiance, and how much of the sky it hides)
+  uSkyGain: { value: new THREE.Vector3(1, 1, 1) },
+  uSkyVeil: { value: new THREE.Vector4(0, 0, 0, 0) },
   uRes: { value: new THREE.Vector2(1, 1) },
   uMirrorRes: { value: new THREE.Vector2(1, 1) },
   // the blockers' height map and the baked shadow maps of every lamp
@@ -231,6 +239,12 @@ const uniforms = {
   // much snow lies on what faces up (materials.js)
   tCanopy: { value: null },
   tGroundVis: { value: null },
+  // a clear sun on level ground (shadows.js bakeBounce): the light the ground
+  // throws back up, how the sun stands now beside when that was drawn (times
+  // pi), and what a place adds of its own (rig.bounce, lux)
+  tBounce: { value: null },
+  uBounce: { value: new THREE.Vector3(Math.PI, Math.PI, Math.PI) },
+  uBounceAdd: { value: new THREE.Vector3() },
   uWindDir: { value: windDir.clone() },
   uSnowCover: { value: params.has("cover") ? Number(params.get("cover")) : 1 },
 };
@@ -273,7 +287,7 @@ async function build() {
   // for by name, whatever the page's own text happens to use)
   await Promise.race([document.fonts?.load?.('800 32px "Archivo Variable"') ?? null, new Promise((done) => setTimeout(done, 4000))]).catch(() => {});
   mark("fonts");
-  const env = bakeEnvironment(renderer, uniforms, LAMPS, PLACE.sky);
+  const env = bakeEnvironment(renderer, uniforms, LAMPS, PLACE.sky, !!PLACE.reflect);
   mark("environment");
   scene.background = null;
   const sky = LINES ? null : buildSky({ scene, uniforms, sky: PLACE.sky });
@@ -281,9 +295,10 @@ async function build() {
   const list = lightList(LAMPS);
   const lightU = lightUniforms(list, uniforms, PLACE.pattern);
   // the place itself: its models, and what a body can't walk through
-  const place = await buildPlace({ scene, drops, renderer, uniforms, lightU, env, rand, quality, step: setStep });
+  const ctx = { scene, drops, renderer, uniforms, lightU, env, rand, quality, step: setStep };
+  const place = OBJECT !== null ? await SCENE.buildObject({ ...ctx, item: SCENE.OBJECTS[OBJECT] }) : await buildPlace(ctx);
   // a river that glows (config.js WORLD.river): its water, and its channel kept clear of walkers
-  if (RIVER) {
+  if (RIVER && OBJECT === null) {
     buildRiver({ scene, uniforms, env, withHeightShadow, withHeadset });
     place.solids.push(...riverSolids());
   }
@@ -299,10 +314,11 @@ async function build() {
   const snowGround = SNOWY && !TERRAIN ? buildSnowGround({ scene, env, uniforms, renderer, quality, surface: PLACE.surface }) : null;
   const ground = TERRAIN ? place.ground : snowGround ? snowGround.mesh : buildGround({ scene, env, mirror, uniforms, renderer, quality, surface: PLACE.surface });
   mark("ground");
+  let canopy = null;
   if (DAY) {
     // how much of the overcast every point sees, from a map of everything drawn
     setStep("Reading the sky");
-    const canopy = bakeCanopy(renderer, scene);
+    canopy = bakeCanopy(renderer, scene);
     uniforms.tCanopy.value = canopy.canopy;
     uniforms.tGroundVis.value = canopy.groundVis;
     mark("canopy");
@@ -322,6 +338,19 @@ async function build() {
   if (SUN) scene.traverse((o) => (moving ||= !!o.userData.moves && !!o.castShadow));
   const sun = SUN ? buildSun({ scene, quality, top: Math.max(SM.maxH, HM.maxH), moving }) : null;
   const headlamp = BODY.headlamp ? buildHeadlamp(lights) : null;
+  // the light the lit ground throws back up, and the sun as it stood for it
+  let bounce = null;
+  if (sun && !TERRAIN) {
+    uniforms.tBounce.value = bakeBounce(renderer, scene, canopy, [sky.mesh], 0.2126 * DAY_SNOW[0] + 0.7152 * DAY_SNOW[1] + 0.0722 * DAY_SNOW[2]).texture;
+    bounce = sun.color.clone().multiplyScalar(sun.intensity / Math.PI);
+    mark("bounce");
+  }
+  // the reflections, from inside the place as it now stands lit
+  const reflect = PLACE.reflect ? reflectPlace(renderer, scene, env, PLACE.reflect) : null;
+  if (reflect) {
+    reflect();
+    mark("reflections");
+  }
   if (DEBUG === "day") {
     for (const l of lights.lights) l.visible = false;
     lights.hemi.visible = sky.mesh.visible = false;
@@ -383,7 +412,7 @@ async function build() {
   if (medium.uniforms?.tFlow) medium.uniforms.tFlow.value = buildFlowMap(BLOCKERS, PLACE.mounds ?? []);
   const post = createPost({ renderer, quality, uniforms, lightU, air, glow, medium, movers: place.movers });
   mark("weather and camera");
-  const player = createPlayer({ camera, canvas, colliders: place.solids, path: PATH, shots: SHOTS, gusts: GUSTS.shake, calm: reducedMotion && !captureMode, push: place.push, onEngage: padEngaged, heightAt: place.heightAt });
+  const player = createPlayer({ camera, canvas, colliders: place.solids, path: PATH, shots: SHOTS, gusts: GUSTS.shake, calm: reducedMotion && !captureMode, push: place.push, onEngage: padEngaged, heightAt: place.heightAt, stops: PLACE.stops, rest: PLACE.rest });
   if (shotParam !== null) player.setShot(shotParam);
   // lookdev only: ?shot=1&cam=x,y,z,lx,ly,lz frames any spot
   if (shotParam !== null && params.has("cam")) {
@@ -394,7 +423,30 @@ async function build() {
   const sound = createSound({ rain: WEATHER.rain, gusts: GUSTS.sound, wet: WEATHER.wet, snow: SNOWY ? WEATHER.snow : 0, rand: seeded(hashSeed(BRIEF.seed + " sound")), scape: SOUNDSCAPE });
   // a silent page, as asked: nothing ever starts it
   if (SILENT) sound.start = () => {};
-  return { place, mirror, ground, snowGround, list, movers, lightU, shadowMaps, lights, headlamp, sun, rain, splash, streams, post, player, lightning, sound };
+  // the day's lights as a place may turn them (place.update's rig): the sun
+  // and the fill from the sky as three.js lights (intensity in lux, color),
+  // the sky's own two uniforms, what the air scatters from all round and from
+  // the sun, the camera's exposure, and redraw() after something that casts
+  // a shadow has moved or gone
+  const rig = {
+    // (the renderer: for a picture a place draws of its own, which hands the render target back as it found it)
+    renderer,
+    sun,
+    fill: lights.hemi,
+    sky: { gain: uniforms.uSkyGain.value, veil: uniforms.uSkyVeil.value },
+    air: post.vol.uniforms,
+    post,
+    // (the lamps as lights.js holds them, in LAMPS' order: a place that lights a fire part way through sets that lamp's `gain`, 0 to 1)
+    lamps: list,
+    redraw(sunToo = true) {
+      renderer.shadowMap.needsUpdate = true;
+      if (sun && sunToo) sun.shadow.needsUpdate = true;
+    },
+    // (light from elsewhere that the ground throws back up, in lux on a face turned down: a Vector3 to set; and the reflections taken again, PLACE.reflect)
+    bounce: uniforms.uBounceAdd.value,
+    reflect,
+  };
+  return { place, mirror, ground, snowGround, list, movers, lightU, shadowMaps, lights, headlamp, sun, bounce, rain, splash, streams, post, player, lightning, sound, rig };
 }
 
 // ---- the walker's own lights (config.js BODY.headlamp, BODY.nvg)
@@ -892,9 +944,19 @@ function render(t, dt, draws) {
   // where nothing may depend on the frames before)
   // (headlamp: the walker's lights, for animals that see them; sound: to
   // play a call from where something is, sound.callAt)
-  world.place.update?.({ time: T, dt, camera, steady: fixedSize, headlamp: world.headlamp ?? null, sound: world.sound });
+  // (stage: the second of the page's own walk, 0 to duration, for a place
+  // whose walk stands still for what happens; shot: which lookdev frame is
+  // held, from 0, or null; rig: the day's own lights,
+  // for a place that changes them: an eclipse, a fire's smoke over the sun,
+  // a flash that outshines it; calm: the visitor asked for reduced motion,
+  // so a place that throws the camera about must leave it be. The camera is
+  // the body's as it stands this frame, and the place may move it further;
+  // resolid(list): what stops a walker now)
+  world.place.update?.({ time: T, stage: time, duration: DURATION, shot: shotParam, dt, camera, steady: fixedSize, calm: reducedMotion && !captureMode, headlamp: world.headlamp ?? null, sound: world.sound, rig: world.rig, resolid: world.player.resolid });
   // (a lamp on something that moves: its spot, its patch and its watch go with it)
   placeGlow(glow);
+  // (the ground's bounce follows the sun as the place has turned it)
+  if (world.bounce) uniforms.uBounce.value.set(world.sun.color.r / world.bounce.r, world.sun.color.g / world.bounce.g, world.sun.color.b / world.bounce.b).multiplyScalar(world.sun.intensity);
   // no flashes for people who asked for reduced motion
   const fl = world.lightning.at(T);
   if (reducedMotion && !captureMode) fl.v = 0;
@@ -991,7 +1053,7 @@ function render(t, dt, draws) {
 build()
   .then((w) => {
     if (w.lines) {
-      window.__SKILLBAY__.lines = { scene, place: w.place, LAMPS, BLOCKERS, PATH, SHOTS, PLACE, BRIEF, BODY, WEATHER, WORLD, DAY, createPlayer, walkThroughs };
+      window.__SKILLBAY__.lines = { scene, place: w.place, LAMPS, BLOCKERS, PATH, SHOTS, PLACE, BRIEF, BODY, WEATHER, WORLD, DAY, createPlayer, walkThroughs, objects: SCENE.OBJECTS ?? [], object: OBJECT, PLAN: SCENE.PLAN ?? [], CLOSEUPS: SCENE.CLOSEUPS ?? null };
       loader.hidden = true;
       return stage.markReady();
     }
@@ -1026,6 +1088,8 @@ build()
       // capture each of its draws of the scene
       triangles: drawn.triangles,
       calls: drawn.calls,
+      // the meter's reading (log2 of the picture's luminance) and the exposure it gives, in stops
+      exposure: w.post.reading?.() ?? null,
       // what the place is laid out as, for the checks
       layout: {
         world: WORLD,

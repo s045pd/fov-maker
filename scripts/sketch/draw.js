@@ -247,8 +247,11 @@ const geoMaterial = (id, from) =>
   });
 const depthOnly = new THREE.MeshBasicMaterial({ colorWrite: false, side: THREE.DoubleSide, polygonOffset: true, polygonOffsetFactor: 1, polygonOffsetUnits: 2 });
 
-/** Light, not a thing: glows, beams, the air. Kept out of the drawing (not out of the fingerprint). */
-const seeThrough = (m) => !m || m.visible === false || m.colorWrite === false || m.depthWrite === false;
+/** Light, not a thing: glows, beams, the air. Kept out of the drawing (not out of the fingerprint).
+ *  Lit glass (materials.js lampMaterial, userData.lit) is a thing, though it is drawn additively
+ *  without writing depth: a sign's face, the letters on it, a lit window, a screen. Left out, a
+ *  street of signs was drawn as their bare cases and none of their words. */
+const seeThrough = (m) => !m || m.visible === false || m.colorWrite === false || (m.depthWrite === false && !m.userData?.lit);
 let changed = 0, detail = 0;
 let dressed = false;
 /** Put every part in its drawing clothes: its own number, and each piece that
@@ -489,13 +492,18 @@ const lampLines = LAMPS.map((l) => {
 // them on its plan. A thing is { name, h, and one of: box: [x0, z0, x1, z1],
 // rect: [x, z, w, d, ry], round: [x, z, r], pts: [[x, z], ...] }, and y0 for
 // one held off the ground (a bridge: its close-up frames it, not the air under it).
-let PLAN = [], CLOSEUPS = null;
-try {
-  const own = await import(new URL("scene.js", location.href).href);
-  PLAN = own.PLAN ?? [];
-  CLOSEUPS = own.CLOSEUPS ?? null;
-} catch {
-  PLAN = [];
+// The page hands both over (kit/main.js): on a site whose modules were
+// bundled into one, as a hardened copy to walk in is, there is no scene.js
+// left to ask. A scene whose main.js is older than that is asked itself.
+let PLAN = L.PLAN ?? [], CLOSEUPS = L.CLOSEUPS ?? null;
+if (!("PLAN" in L)) {
+  try {
+    const own = await import(new URL("scene.js", location.href).href);
+    PLAN = own.PLAN ?? [];
+    CLOSEUPS = own.CLOSEUPS ?? null;
+  } catch {
+    PLAN = [];
+  }
 }
 function footprint(p) {
   if (p.round) return circle(p.round[0], p.round[1], p.round[2], 48);
@@ -527,12 +535,33 @@ if (PLAN.length) {
   lines(planRuns, { color: COLORS.ink, alpha: 0.95, kind: "plan2d", lift: 0.08 });
   lines(planRuns, { color: COLORS.shot, alpha: 0.6, dash: [1.2, 0.9], kind: "planDash", lift: 0.08 });
 }
+// What lies beyond the plan and matters on it: the sun on a clear day
+// (config.js DAY.sun), which says where every shadow falls, and whatever the
+// scene names (PLACE.bearings: [{ name, azimuth }], the azimuth turning from
+// -z, 0, toward +x, 90, as the sun's does): a far light, a town, the sea.
+// Each is an arrow at the plan's edge pointing the way it lies.
+const BEARINGS = [...(DAY?.sun ? [{ name: `Sun, ${Math.round(DAY.sun.elevation)}° up`, azimuth: DAY.sun.azimuth }] : []), ...(PLACE.bearings ?? [])];
+const bearingMarks = [];
+if (BEARINGS.length) {
+  const b = planBounds(), cx = (b.x0 + b.x1) / 2, cz = (b.z0 + b.z1) / 2, runs = [];
+  for (const g of BEARINGS) {
+    const a = (g.azimuth * Math.PI) / 180, dx = Math.sin(a), dz = -Math.cos(a);
+    // out to the plan's edge, less a metre
+    const reach = Math.min(Math.abs(dx) > 1e-6 ? ((b.x1 - b.x0) / 2 - 1) / Math.abs(dx) : Infinity, Math.abs(dz) > 1e-6 ? ((b.z1 - b.z0) / 2 - 1) / Math.abs(dz) : Infinity);
+    const tip = [cx + dx * reach, cz + dz * reach], tail = [cx + dx * (reach - 2.6), cz + dz * (reach - 2.6)];
+    const wing = (s) => [tip[0] - dx * 0.8 + s * dz * 0.4, tip[1] - dz * 0.8 - s * dx * 0.4];
+    runs.push([tail, tip], [wing(1), tip, wing(-1)]);
+    bearingMarks.push({ name: g.name, at: [cx + dx * (reach - 1.3) + dz * 1.1, cz + dz * (reach - 1.3) - dx * 1.1] });
+  }
+  lines(runs, { color: COLORS.lamp, alpha: 1, kind: "plan", lift: 0.06 });
+}
 let planOnly = false;
 const r2 = (v) => Math.round(v * 100) / 100;
 /** The plan as it stands: its things, lamps, walk and frames, and a number for all of it. */
 function planRecord() {
   const things = PLAN.map((p) => ({ name: p.name, h: r2(p.h ?? 0), at: footprint(p).slice(0, -1).map(([x, z]) => [r2(x), r2(z)]) }));
-  const rest = { lamps: lampRecord(), path: PATH.map((q) => q.map(r2)), shots: SHOTS.map((q) => ({ pos: q.pos.map(r2), look: q.look.map(r2) })) };
+  // (a clear day's sun is placed with the lamps: where it stands is part of what is agreed)
+  const rest = { lamps: lampRecord(), path: PATH.map((q) => q.map(r2)), shots: SHOTS.map((q) => ({ pos: q.pos.map(r2), look: q.look.map(r2) })), ...(DAY?.sun ? { sun: [r2(DAY.sun.azimuth), r2(DAY.sun.elevation)] } : {}), ...(PLACE.stops?.length ? { stops: PLACE.stops.map((st) => [st.at, r2(st.for)]) } : {}) };
   let h = FNV;
   for (const ch of JSON.stringify({ things, ...rest })) h = mix(h, ch.charCodeAt(0));
   return { hash: hex(h), things: things.length, lamps: LAMPS.length, walk: Math.round(PATH.length > 1 ? walkPlan(10).total : 0) };
@@ -849,6 +878,11 @@ function shotCamera(sh, aspect) {
 }
 /** The plan's extent: the walk area, the blockers, the walk, the frames and the lamps, with a margin. */
 function planBounds() {
+  // PLACE.planFrame: the scene names the plan's extent itself, where what
+  // stands far off (a street's far blocks, an avenue into the haze) would
+  // shrink the walk to a strip too thin to read
+  const f = PLACE.planFrame;
+  if (f) return { x0: f.x0, x1: f.x1, z0: f.z0, z1: f.z1 };
   const xs = [], zs = [];
   const add = (x, z) => (xs.push(x), zs.push(z));
   const w = WORLD.walk;
@@ -965,11 +999,17 @@ function draw(view) {
     };
     SHOTS.forEach((sh, i) => marks.push({ kind: "shot", text: String(i + 1), ...at(sh.pos[0], sh.pos[2]) }));
     if (PATH.length) marks.push({ kind: "start", text: "start", ...at(PATH[0][0], PATH[0][1]) });
+    // where the walker stands still (PLACE.stops: [{ at, for, name }], at a point of PATH, for so many seconds)
+    for (const st of PLACE.stops ?? []) {
+      const q = PATH[st.at];
+      if (q) marks.push({ kind: "stop", text: `stops ${st.for} s${st.name ? ` · ${st.name}` : ""}`, ...at(q[0], q[1]) });
+    }
     LAMPS.forEach((l, i) => {
       // (its height over the ground under it: on a slope the lamps stand at heights over sea level)
       const [x, , z] = l.pos, o = 1.6, hy = Math.max(0.1, l.pos[1] - ground(x, z));
       marks.push({ kind: "lamp", text: `L${i + 1} · ${hy.toFixed(1)} m${typeof l.move === "function" ? " · moves" : l.cd ? ` · ${Math.round(l.cd / (hy * hy))} lx below` : ""}`, ...at(x, z + o), alts: [at(x, z - o), at(x + o * 4, z), at(x - o * 4, z)] });
     });
+    for (const g of bearingMarks) marks.push({ kind: "lamp", text: g.name, ...at(g.at[0], g.at[1]) });
   }
   return { png, w: W, h: H, labels, marks, metresPerPx: scale };
 }
@@ -990,7 +1030,7 @@ function paint(cam, plan, T, W, H, k, view, finish) {
   renderer.setClearColor(0x000000, 0);
   renderer.clear();
   renderer.render(place, cam);
-  renderer.render(groundScene, cam);
+  if (!view.alone) renderer.render(groundScene, cam);
   // the lines in colour, hidden behind the models (live: by T.geo's distances,
   // which saves drawing every model a second time)
   renderer.setRenderTarget(T.ov);
@@ -998,7 +1038,7 @@ function paint(cam, plan, T, W, H, k, view, finish) {
   if (!live) {
     place.overrideMaterial = groundScene.overrideMaterial = depthOnly;
     renderer.render(place, cam);
-    renderer.render(groundScene, cam);
+    if (!view.alone) renderer.render(groundScene, cam);
     place.overrideMaterial = groundScene.overrideMaterial = null;
   }
   renderer.render(ovScene, cam);
@@ -1056,7 +1096,7 @@ function walkFrame(i, { fps = 10, w = 960, h = 540 } = {}) {
 function describe() {
   const wp = PATH.length > 1 ? walkPlan(10) : { total: 0 };
   const weather = [];
-  weather.push(DAY ? `Overcast day, ${DAY.lux} lux` : "Night");
+  weather.push(DAY?.sun ? `Clear day, the sun ${Math.round(DAY.sun.elevation)}° up, ${DAY.sun.lux} lux square to it and ${DAY.lux} lux from the sky` : DAY ? `Overcast day, ${DAY.lux} lux` : "Night");
   if (WEATHER.snow > 0) weather.push(`blowing snow ${WEATHER.snow}`);
   else if (WEATHER.rain > 0) weather.push(`rain ${WEATHER.rain}`);
   if (WEATHER.windSpeed) weather.push(`wind ${WEATHER.windSpeed} m/s`);
@@ -1069,7 +1109,7 @@ function describe() {
     title: BRIEF.title ?? "",
     lede: BRIEF.lede ?? "",
     weather: weather.join(" · "),
-    walk: { metres: Math.round(wp.total), seconds: Math.round(wp.total / BODY.walk) },
+    walk: { metres: Math.round(wp.total), seconds: Math.round(wp.total / BODY.walk + (PLACE.stops ?? []).reduce((n, st) => n + st.for, 0)) },
     lamps: LAMPS.length,
     parts: r.place.parts,
     pieces: r.place.pieces,
@@ -1104,12 +1144,18 @@ body > :not(#sheet):not(#single):not(#sk-live) { display: none !important; }
 #sheet .bar { display: inline-block; height: 6px; border: 2px solid var(--ink); border-top: 0; vertical-align: middle; }
 #sheet aside h2 { margin: 0 0 6px; font-size: 15px; text-transform: uppercase; letter-spacing: 0.12em; }
 #sheet .plan2d { grid-template-columns: 1560px 1fr; }
+#sheet .plan2d aside { min-width: 0; }
 #sheet .things { border-collapse: collapse; width: 100%; font-size: 15px; margin-bottom: 18px; }
 #sheet .things th, #sheet .things td { text-align: left; padding: 3px 8px 3px 0; border-bottom: 1px solid #d8d2c4; }
 #sheet .things td:nth-child(n+2), #sheet .things th:nth-child(n+2) { white-space: nowrap; }
 #sheet .frames { margin: 0; padding-left: 18px; font-size: 15px; }
 #sheet .closes { display: grid; gap: 30px 32px; margin-bottom: 30px; }
 #sheet .pic.close { border: 1px solid #d8d2c4; }
+#sheet .pic .over { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+#sheet .over .dim, #sheet .over .ext, #sheet .over .bar line { stroke: #2b5fb3; stroke-width: 1.2; }
+#sheet .over .ext { stroke-width: 0.8; }
+#sheet .over text { fill: #2b5fb3; font: 600 15px/1 "Inter Variable", Arial, sans-serif; text-anchor: middle; dominant-baseline: middle; paint-order: stroke; stroke: #f5f2ea; stroke-width: 4px; }
+#sheet .over .bar text { text-anchor: start; }
 #sheet aside h2:not(:first-child) { margin-top: 22px; }
 #sheet aside p, #sheet aside ul { margin: 0; font-size: 17px; }
 #sheet aside ul { padding-left: 0; list-style: none; }
@@ -1133,6 +1179,7 @@ body > :not(#sheet):not(#single):not(#sk-live) { display: none !important; }
 .pic.shot .label { font-size: 22px; }
 .pic .mark.shot { width: 30px; height: 30px; border-radius: 50%; background: var(--shot); color: #fff; font: 700 17px/30px "Inter Variable", Arial, sans-serif; text-align: center; }
 .pic .mark.lamp { transform: translate(-50%, -50%); font: 600 15px/1 "Inter Variable", Arial, sans-serif; color: #9a5f00; text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper), 0 0 3px var(--paper); }
+.pic .mark.stop { font: 600 19px/1 "Caveat Variable", cursive; color: var(--walk); text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper); }
 .pic .mark.start { transform: translate(-50%, -150%); font: 600 19px/1 "Caveat Variable", cursive; color: var(--walk); text-shadow: 0 0 3px var(--paper), 0 0 3px var(--paper); }
 html.sk-live-on, html.sk-live-on body { overflow: hidden !important; height: 100% !important; background: #f5f2ea !important; }
 #sk-live { position: fixed; inset: 0; color: var(--ink); font: 15px/1.4 "Inter Variable", "Helvetica Neue", Arial, sans-serif; user-select: none; -webkit-user-select: none; }
@@ -1167,17 +1214,23 @@ const esc = (t) => String(t ?? "").replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<
 function figure(view, r, cls) {
   // text that would sit on another is left out: the frames' numbers first, then the walk's start, then the labels
   const placed = [], tags = [];
-  const put = (kind, text, u0, v0, force = false) => {
-    const u = Math.min(0.94, Math.max(0.06, u0)), v = Math.min(0.96, Math.max(0.04, v0)), x = u * r.w, y = v * r.h, half = 5 + String(text).length * 4.8;
+  const put = (kind, text, u0, v0, force = false, dx = 0, dy = 0) => {
+    const u = Math.min(0.94, Math.max(0.06, u0)), v = Math.min(0.96, Math.max(0.04, v0)), x = u * r.w + dx, y = v * r.h + dy, half = 5 + String(text).length * 4.8;
     if (!force && placed.some((p) => Math.abs(p.x - x) < p.half + half && Math.abs(p.y - y) < 26)) return false;
     placed.push({ x, y, half });
-    tags.push(`<span class="${kind === "label" ? "label" : `mark ${kind}`}" style="left:${(u * 100).toFixed(2)}%;top:${(v * 100).toFixed(2)}%">${esc(text)}</span>`);
+    tags.push(`<span class="${kind === "label" ? "label" : `mark ${kind}`}" style="left:calc(${(u * 100).toFixed(2)}% + ${Math.round(dx)}px);top:calc(${(v * 100).toFixed(2)}% + ${Math.round(dy)}px)">${esc(text)}</span>`);
     return true;
   };
   for (const m of r.marks.filter((m) => m.kind === "shot")) put("shot", m.text, m.u, m.v, true);
+  // (where the walk stops: beside its point, right of it or left, wherever nothing is written yet)
+  for (const m of r.marks.filter((m) => m.kind === "stop")) {
+    const off = 24 + 5 + String(m.text).length * 4.8;
+    put("stop", m.text, m.u, m.v, false, off) || put("stop", m.text, m.u, m.v, false, -off) || put("stop", m.text, m.u, m.v, true, off, -30);
+  }
   // (a lamp's number tries below its ring, then above, right and left)
-  for (const m of r.marks.filter((m) => m.kind !== "shot")) [m, ...(m.alts ?? [])].some((a) => put(m.kind, m.text, a.u, a.v));
-  for (const l of r.labels) put("label", l.text, l.u, l.v);
+  for (const m of r.marks.filter((m) => m.kind !== "shot" && m.kind !== "stop")) [m, ...(m.alts ?? [])].some((a) => put(m.kind, m.text, a.u, a.v));
+  // (on a plan a name that would sit on another moves a line or two up or down before it is left out)
+  for (const l of r.labels) (cls === "plan" ? [0, -27, 27, -54, 54] : [0]).some((dy) => put("label", l.text, l.u, l.v, false, 0, dy));
   return `<div class="pic ${cls}" data-view="${view}"><img src="${r.png}" width="${r.w}" height="${r.h}" alt="">${tags.join("")}</div>`;
 }
 /**
@@ -1249,8 +1302,12 @@ function planSheet(o = {}) {
     }),
     sees,
   };
-  const b = planBounds(), planH = Math.round(Math.min(1500, Math.max(700, (planW * (b.z1 - b.z0)) / (b.x1 - b.x0))));
-  const plan = draw({ kind: "plan", w: planW, h: planH, ss: 2 });
+  // (a long narrow place, a roof or a lane, gets a tall narrow plan: drawn to
+  // the wide frame's height it would be a strip with its names on each other)
+  const b = planBounds(), ratio = (b.z1 - b.z0) / (b.x1 - b.x0), narrow = planW * ratio > 1500;
+  const planH = narrow ? Math.round(Math.min(2300, planW * ratio)) : Math.round(Math.max(700, planW * ratio));
+  const figW = narrow ? Math.max(760, Math.round(planH / ratio)) : planW;
+  const plan = draw({ kind: "plan", w: figW, h: planH, ss: 2 });
   const tenM = plan.metresPerPx ? 10 / plan.metresPerPx : 0;
   const status = o.approved ? `Approved in round ${esc(o.approved.round)}${o.approved.on ? `, ${esc(o.approved.on)}` : ""}` : "Waiting for a yes";
   const rows = PLAN.map((p) => `<tr><td>${esc(p.name)}</td><td>${esc(sizeOf(p))}</td><td>${Math.round((p.h ?? 0) * 10) / 10} m</td></tr>`).join("");
@@ -1260,8 +1317,8 @@ function planSheet(o = {}) {
   <div><p class="sk-kicker">${esc(d.kicker)}</p><h1>${esc(d.title)}</h1><p class="sk-lede">${esc(d.lede)}</p></div>
   <div class="meta"><b>Plan in 2D · round ${esc(o.round ?? 1)}</b>${date ? ` · ${esc(date)}` : ""}<br>${status}<br><span>${esc(d.weather)}</span></div>
 </header>
-<section class="top plan2d">
-  <figure class="plan-fig">${figure("plan", plan, "plan")}<figcaption>Plan from above · grid 5 m · <i class="bar" style="width:${((tenM * 100) / planW).toFixed(2)}%"></i> 10 m</figcaption></figure>
+<section class="top plan2d" style="grid-template-columns: ${figW}px 1fr">
+  <figure class="plan-fig">${figure("plan", plan, "plan")}<figcaption>Plan from above · grid 5 m · <i class="bar" style="width:${((tenM * 100) / figW).toFixed(2)}%"></i> 10 m</figcaption></figure>
   <aside>
     <h2>What this is</h2>
     <p>The place as a plan, before any model is built: where each thing stands, how much ground it covers and how tall it is, where every lamp hangs and where its light lands, the walk, and where each of the six frames stands and looks. Once it is agreed, the things are built in 3D on these footprints and drawn again in lines, through the camera's own lens, for a second look.</p>
@@ -1280,7 +1337,7 @@ function planSheet(o = {}) {
   </aside>
 </section>
 <footer>A plan only: nothing is modelled yet. After the yes the things are built in 3D on these footprints and heights; a change to a footprint, a height, a lamp, the walk or a frame is drawn and shown again as a new round of the plan.</footer>`;
-  return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ planW, planH }));
+  return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ planW: figW, planH }));
 }
 
 /**
@@ -1305,6 +1362,124 @@ function closeSheet(o = {}) {
 <section class="closes" style="grid-template-columns: repeat(${cols}, ${w}px)">${figs.join("") || "<p>Nothing to draw close: give scene.js a PLAN or CLOSEUPS.</p>"}</section>
 <footer>The same models as the plan and the frames, in the same lines: red is new or changed since the round named on the main sheet. What stands in front of a thing is cut away so it is seen whole.</footer>`;
   return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ count: list.length, w, h }));
+}
+
+// ------------------------------------------------------------------ one thing on its own
+// A scene's things one at a time (scene.js OBJECTS), each built alone at the
+// origin (kit/main.js ?object=N), drawn as a maker draws a part: square on
+// from the front, the back, both sides and above, at one scale and measured,
+// and from three-quarters above at the front and at the back for how it
+// stands; then any close views the scene names for it. Its front faces +z.
+const V3 = (x, y, z) => new THREE.Vector3(x, y, z);
+const metres = (v) => (v < 10 ? `${Math.round(v * 1000)} mm` : `${v.toFixed(2)} m`);
+/** A camera square on to `b` from `dir` (toward the camera), every view at `mpp` metres a pixel (or fitted when 0). */
+function squareOn(b, dir, up, W, H, mpp = 0, pad = 1.16) {
+  const c = b.getCenter(V3()), f = dir.clone().negate();
+  const right = V3().crossVectors(f, up).normalize(), u = V3().crossVectors(right, f).normalize();
+  let hw = 0.01, hh = 0.01;
+  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+    const v = V3(x - c.x, y - c.y, z - c.z);
+    hw = Math.max(hw, Math.abs(v.dot(right)));
+    hh = Math.max(hh, Math.abs(v.dot(u)));
+  }
+  if (mpp) (hw = (mpp * W) / 2), (hh = (mpp * H) / 2);
+  else {
+    (hw *= pad), (hh *= pad);
+    if (hw / hh > W / H) hh = (hw * H) / W;
+    else hw = (hh * W) / H;
+  }
+  const R = b.getSize(V3()).length() + 1;
+  const cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 0.01, R * 4);
+  cam.position.copy(c).addScaledVector(dir, R * 2);
+  cam.up.copy(up);
+  cam.lookAt(c);
+  cam.updateMatrixWorld();
+  return { cam, mpp: (2 * hw) / W };
+}
+/** A camera from three-quarters above along `dir`, the box filling the frame. */
+function threeQuarter(b, dir, W, H, fov = 26) {
+  const c = b.getCenter(V3()), R = Math.max(0.05, b.getSize(V3()).length() / 2);
+  const half = (Math.min(fov, (2 * Math.atan(Math.tan(((fov * Math.PI) / 180) / 2) * (W / H)) * 180) / Math.PI) * Math.PI) / 360;
+  const dist = (R / Math.sin(half)) * 1.02;
+  const cam = new THREE.PerspectiveCamera(fov, W / H, Math.max(0.01, dist - R * 1.2), dist + R * 2);
+  cam.position.copy(c).addScaledVector(dir.clone().normalize(), dist);
+  cam.lookAt(c);
+  cam.updateMatrixWorld();
+  return cam;
+}
+/** Where a box falls on a drawing, in pixels: [x0, y0, x1, y1]. */
+function onPicture(cam, W, H, b) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const x of [b.min.x, b.max.x]) for (const y of [b.min.y, b.max.y]) for (const z of [b.min.z, b.max.z]) {
+    const q = V3(x, y, z).project(cam), px = ((q.x + 1) / 2) * W, py = ((1 - q.y) / 2) * H;
+    (x0 = Math.min(x0, px)), (x1 = Math.max(x1, px)), (y0 = Math.min(y0, py)), (y1 = Math.max(y1, py));
+  }
+  return [x0, y0, x1, y1];
+}
+/** A measure laid over a drawing, in SVG: across from x0 to x1 at y, or (up) from y0 to y1 at x. */
+function measure(up, a0, a1, at, text) {
+  const f = (v) => v.toFixed(1);
+  const L = (x1, y1, x2, y2, c) => `<line x1="${f(x1)}" y1="${f(y1)}" x2="${f(x2)}" y2="${f(y2)}" class="${c}"/>`;
+  if (!up) return `${L(a0, at - 16, a0, at + 6, "ext")}${L(a1, at - 16, a1, at + 6, "ext")}${L(a0, at, a1, at, "dim")}${L(a0 - 5, at + 5, a0 + 5, at - 5, "dim")}${L(a1 - 5, at + 5, a1 + 5, at - 5, "dim")}<text x="${f((a0 + a1) / 2)}" y="${f(at + 15)}">${esc(text)}</text>`;
+  const m = (a0 + a1) / 2;
+  return `${L(at - 16, a0, at + 6, a0, "ext")}${L(at - 16, a1, at + 6, a1, "ext")}${L(at, a0, at, a1, "dim")}${L(at - 5, a0 + 5, at + 5, a0 - 5, "dim")}${L(at - 5, a1 + 5, at + 5, a1 - 5, "dim")}<text x="${f(at + 15)}" y="${f(m)}" transform="rotate(-90 ${f(at + 15)} ${f(m)})">${esc(text)}</text>`;
+}
+/** A bar of a round length, bottom left, for the scale of a square-on view. */
+function scaleBar(mpp, W, H) {
+  const want = mpp * W * 0.18, nice = [0.01, 0.02, 0.05, 0.1, 0.2, 0.25, 0.5, 1, 2, 5, 10, 20].findLast((v) => v <= want) ?? 0.01, px = nice / mpp;
+  return `<g class="bar"><line x1="24" y1="${H - 26}" x2="${(24 + px).toFixed(1)}" y2="${H - 26}"/><line x1="24" y1="${H - 32}" x2="24" y2="${H - 20}"/><line x1="${(24 + px).toFixed(1)}" y1="${H - 32}" x2="${(24 + px).toFixed(1)}" y2="${H - 20}"/><text x="${(30 + px).toFixed(1)}" y="${H - 21}">${metres(nice)}</text></g>`;
+}
+function objectSheet(o = {}) {
+  const { w = 748, h = 560, date = "" } = o;
+  if (!dressed) dress();
+  const it = (L.objects ?? [])[L.object] ?? { name: "", note: "" };
+  place.updateMatrixWorld(true);
+  const b = new THREE.Box3();
+  for (const p of parts()) if (p.visible) b.expandByObject(p);
+  if (b.isEmpty()) throw new Error(`${it.name || "this thing"} built nothing to draw`);
+  const size = b.getSize(V3()), { min: n, max: x } = b;
+  const ss = o.ss ?? 3, T = targetsFor(Math.round(w * ss), Math.round(h * ss));
+  renderer.setSize(w, h, false);
+  const look = { alone: true, colour: false, wobble: 0, line: 0.7, labels: false };
+  // one scale for every square-on view, the largest that fits them all
+  const sides = [
+    { key: "front", title: "Front", dir: V3(0, 0, 1), up: V3(0, 1, 0), dims: [["x", "w"], ["y", "h"]] },
+    { key: "right", title: "Right side", dir: V3(1, 0, 0), up: V3(0, 1, 0), dims: [["z", "d"], ["y", "h"]] },
+    { key: "back", title: "Back", dir: V3(0, 0, -1), up: V3(0, 1, 0), dims: [["x", "w"], ["y", "h"]] },
+    { key: "left", title: "Left side", dir: V3(-1, 0, 0), up: V3(0, 1, 0), dims: [["z", "d"], ["y", "h"]] },
+    { key: "top", title: "From above (front at the bottom)", dir: V3(0, 1, 0), up: V3(0, 0, -1), dims: [["x", "w"], ["z", "d"]] },
+  ];
+  const mpp = Math.max(...sides.map((s) => squareOn(b, s.dir, s.up, w, h, 0, 1.24).mpp));
+  const figs = [];
+  const pic = (key, cam, ortho, extra = "") => {
+    paint(cam, ortho, T, w, h, 0, look, FINISH);
+    const png = canvas.toDataURL("image/png");
+    return { key, png, svg: extra ? `<svg class="over" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}">${extra}</svg>` : "" };
+  };
+  for (const s of sides) {
+    const { cam } = squareOn(b, s.dir, s.up, w, h, mpp);
+    // across, under the thing; up, to its right
+    const [x0, y0, x1, y1] = onPicture(cam, w, h, b), [[across], [upward]] = s.dims;
+    let svg = measure(false, x0, x1, Math.min(h - 40, y1 + 22), metres(size[across]));
+    svg += measure(true, y0, y1, Math.min(w - 40, x1 + 22), metres(size[upward]));
+    svg += scaleBar(mpp, w, h);
+    figs.push({ ...pic(s.key, cam, true, svg), title: s.title });
+  }
+  figs.push({ ...pic("three-quarter", threeQuarter(b, V3(1.1, 0.75, 1.5), w, h), false), title: "Three-quarters, front right, from above" });
+  figs.push({ ...pic("three-quarter-back", threeQuarter(b, V3(-1.2, 0.6, -1.4), w, h), false), title: "Three-quarters, back left, from above" });
+  for (const [i, c] of (it.close ?? []).entries()) {
+    const cb = new THREE.Box3(V3(c.box[0], c.box[1], c.box[2]), V3(c.box[3], c.box[4], c.box[5]));
+    figs.push({ ...pic(`close-${i + 1}`, threeQuarter(cb, c.from ? V3(...c.from) : V3(1, 0.5, 1.4), w, h, 22), false), title: `Close: ${c.name}` });
+  }
+  const d = record();
+  document.getElementById("sheet").innerHTML = `
+<header>
+  <div><p class="sk-kicker">${esc(BRIEF.title ?? "")} · one thing on its own</p><h1>${esc(it.name)}</h1><p class="sk-lede">${esc(it.note ?? "")}</p></div>
+  <div class="meta"><b>${metres(size.x)} wide · ${metres(size.z)} deep · ${metres(size.y)} tall</b>${date ? ` · ${esc(date)}` : ""}<br><span>${d.place.pieces.toLocaleString("en")} pieces · ${d.place.triangles.toLocaleString("en")} triangles</span><br><span>Square-on views at one scale; the front faces you in the first</span></div>
+</header>
+<section class="closes objects" style="grid-template-columns: repeat(3, ${w}px)">${figs.map((f) => `<figure><div class="pic close" data-view="${f.key}"><img src="${f.png}" width="${w}" height="${h}" alt="">${f.svg ?? ""}</div><figcaption><b>${esc(f.title)}</b></figcaption></figure>`).join("")}</section>
+<footer>Drawn from the scene's own model of it, built alone: the same geometry that stands in the place, to the millimetre. Measures are its box; a bar gives the scale of the square-on views.</footer>`;
+  return Promise.all([...document.querySelectorAll("#sheet img")].map((i) => i.decode())).then(() => ({ name: it.name, size: size.toArray().map((v) => +v.toFixed(3)), pieces: d.place.pieces, triangles: d.place.triangles, views: figs.length, thumb: figs.find((f) => f.key === "three-quarter").png }));
 }
 
 // ------------------------------------------------------------------ walking it, live
@@ -1591,6 +1766,10 @@ window.__SKETCH__ = {
   sheet,
   /** The main things one by one, close, on a sheet of their own (closeSheet). */
   closeSheet,
+  /** The scene's things one at a time (scene.js OBJECTS), each alone: { name, note } in order. */
+  objects: () => (L.objects ?? []).map(({ name, note }) => ({ name, note })),
+  /** The thing built alone on this page (?object=N), from every side, measured (objectSheet). */
+  objectSheet,
   live,
   /** How the live drawing is doing: { mode, frame, fps, ms, cpu, w, h, frames, at }. */
   liveStats: () => (walking ? { ...walking.stats } : null),

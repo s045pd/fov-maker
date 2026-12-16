@@ -17,7 +17,10 @@ import { DAY, WORLD } from "./config.js";
 //
 // A clear day (DAY.sun): the sun, a light from one direction, and a blue sky
 // shaped as the CIE's standard clear sky (brighter toward the horizon, much
-// brighter round the sun), paler low down and warmer round a low sun, scaled
+// brighter round the sun), paler low down and white round the sun (so that,
+// with the whole sky held to DAY.sky's colour, the sky a quarter turn from
+// the sun is the deep blue it is in a photograph, not a grey-blue: 3.0 times
+// as much blue as red there, from 2.3), warmer round a low sun, and scaled
 // so that open level ground gets exactly DAY.lux of DAY.sky's colour from it.
 // The ground under it is lit by both.
 export const SUN = DAY?.sun
@@ -26,13 +29,13 @@ export const SUN = DAY?.sun
       return { dir: [Math.sin(a) * Math.cos(e), Math.sin(e), -Math.cos(a) * Math.cos(e)], lux: DAY.sun.lux, color: DAY.sun.color ?? [1, 0.95, 0.88] };
     })()
   : null;
-const ZEN = [0.45, 0.68, 1.35], HOR = [1.0, 1.02, 1.05], WARM = [1.3, 1.0, 0.65];
+const ZEN = [0.38, 0.64, 1.38], HOR = [1.0, 1.02, 1.05], WARM = [1.3, 1.0, 0.65];
 const LOW = SUN ? 1 - Math.min(1, Math.max(0, (SUN.dir[1] - 0.05) / 0.55)) ** 2 * (3 - 2 * Math.min(1, Math.max(0, (SUN.dir[1] - 0.05) / 0.55))) : 0;
 /** The clear sky's shape toward (x, y, z), before it is scaled (the GLSL in daySkyFrag is the same). */
 function clearShape(x, y, z) {
   const up = Math.max(y, 0.01), cg = Math.min(1, Math.max(-1, x * SUN.dir[0] + y * SUN.dir[1] + z * SUN.dir[2])), g = Math.acos(cg);
   const L = (1 - Math.exp(-0.32 / up)) * (1 + 10 * (Math.exp(-3 * g) - 0.009) + 0.45 * cg * cg);
-  const h = Math.exp(-up * 5), w = Math.exp(-g * 2.5) * LOW;
+  const h = Math.max(Math.exp(-up * 5), 0.7 * Math.exp(-g * 1.6)), w = Math.exp(-g * 2.5) * LOW;
   return ZEN.map((zc, i) => L * (zc + (HOR[i] - zc) * h) * (1 + (WARM[i] - 1) * w));
 }
 // the scale that puts DAY.lux on level ground, and the sky's mean radiance
@@ -103,7 +106,7 @@ void main() {
 function clearDayFrag() {
   const [sx, sy, sz] = SUN.dir, peak = Math.max(...SUN.color);
   return /* glsl */ `
-uniform float uStatic;
+uniform float uStatic; uniform vec3 uSkyGain; uniform vec4 uSkyVeil;
 varying vec3 vDir;
 ${VR_FRAG}
 void main() {
@@ -111,10 +114,17 @@ void main() {
   float up = max(d.y, 0.01);
   float cg = clamp(dot(d, vec3(${sx.toFixed(5)}, ${sy.toFixed(5)}, ${sz.toFixed(5)})), -1.0, 1.0), g = acos(cg);
   float L = (1.0 - exp(-0.32 / up)) * (1.0 + 10.0 * (exp(-3.0 * g) - 0.009) + 0.45 * cg * cg);
-  vec3 col = ${v3(CLEAR.K)} * L * mix(${v3(ZEN)}, ${v3(HOR)}, exp(-up * 5.0)) * mix(vec3(1.0), ${v3(WARM)}, exp(-g * 2.5) * ${LOW.toFixed(4)});
+  vec3 col = ${v3(CLEAR.K)} * L * mix(${v3(ZEN)}, ${v3(HOR)}, max(exp(-up * 5.0), 0.7 * exp(-g * 1.6))) * mix(vec3(1.0), ${v3(WARM)}, exp(-g * 2.5) * ${LOW.toFixed(4)});
   col += ${v3(SUN.color.map((c) => (c / peak) * 50000))} * smoothstep(${Math.cos(0.0052).toFixed(8)}, ${Math.cos(0.0042).toFixed(8)}, cg) * (1.0 - uStatic);
   // below the horizon: the open ground, lit by the sky and the sun
   if (d.y < 0.0) col = mix(col, ${v3(DAY_SNOW)}, smoothstep(0.0, -0.08, d.y));
+  // what the place has done to the day (main.js uSkyGain, uSkyVeil): its light
+  // scaled, and a veil thickest along the horizon (not in the reflections' bake).
+  // The veil is dust or smoke, which scatters the sun forward: brighter toward
+  // the sun, duller away from it (a lobe of 0.6 and a share left even; 1 square to it)
+  float fvVeil = uSkyVeil.a * (0.55 + 0.45 * exp(-up * 4.0)) * (1.0 - uStatic);
+  float fvLobe = 0.55 + 0.45 * (0.64 / pow(1.36 - 1.2 * cg, 1.5)) / 0.4035;
+  col = mix(col * mix(uSkyGain, vec3(1.0), uStatic), uSkyVeil.rgb * fvLobe, fvVeil);
   gl_FragColor = vec4(min(col, vec3(60000.0)), 1.0);
   ${VR_SURFACE}
   #include <tonemapping_fragment>
@@ -238,6 +248,8 @@ export function skyMaterial(uniforms, isStatic = false, sky = {}) {
       uWind: uniforms.uWind,
       uFlash: uniforms.uFlash,
       uFlashDir: uniforms.uFlashDir,
+      uSkyGain: uniforms.uSkyGain ?? { value: new THREE.Vector3(1, 1, 1) },
+      uSkyVeil: uniforms.uSkyVeil ?? { value: new THREE.Vector4(0, 0, 0, 0) },
       uStatic: { value: isStatic ? 1 : 0 },
       tFvAir: uniforms.tFvAir,
       uFvProjInv: uniforms.uFvProjInv,
@@ -295,8 +307,9 @@ export function buildSun({ scene, quality, top, moving = false }) {
 
 /** A small stand-in scene for the reflection probe: the sky, a dark ground
  *  and a bright blob with a lit pool under it where each lamp hangs.
- *  lamps: [{ pos: [x, y, z], color: [r, g, b], cd }] (the scene's lamp list). */
-export function bakeEnvironment(renderer, uniforms, lamps = [], sky = {}) {
+ *  lamps: [{ pos: [x, y, z], color: [r, g, b], cd }] (the scene's lamp list).
+ *  `keep`: the filter is kept for reflectPlace. */
+export function bakeEnvironment(renderer, uniforms, lamps = [], sky = {}, keep = false) {
   const s = new THREE.Scene();
   s.add(new THREE.Mesh(new THREE.SphereGeometry(500, 32, 16), skyMaterial(uniforms, true, sky)));
   const ground = new THREE.Mesh(new THREE.CircleGeometry(480, 32), new THREE.MeshBasicMaterial({ color: DAY ? new THREE.Color(...DAY_SNOW) : new THREE.Color(0.006, 0.005, 0.004) }));
@@ -317,8 +330,29 @@ export function bakeEnvironment(renderer, uniforms, lamps = [], sky = {}) {
   }
   const pmrem = new THREE.PMREMGenerator(renderer);
   const rt = pmrem.fromScene(s, 0.02, 0.1, 1000, { position: new THREE.Vector3(0, 3, 0) });
-  pmrem.dispose();
+  if (keep) rt.texture.userData.pmrem = pmrem;
+  else pmrem.dispose();
   return rt.texture;
+}
+
+/** The reflections taken from inside the place itself (config.js PLACE.reflect:
+ *  [x, y, z], an open spot at about eye height): what stands round that spot,
+ *  lit as it is now, drawn into a cube and filtered into `env`, the texture
+ *  every material already holds. A tank's side then holds the paving and the
+ *  parapet, not only sky. Returns the function that takes them again (a place
+ *  whose look changes calls it through rig.reflect: about the cost of one
+ *  frame and the filter, so on a cut or under a flash, not every frame). */
+export function reflectPlace(renderer, scene, env, at) {
+  const cube = new THREE.WebGLCubeRenderTarget(256, { type: THREE.HalfFloatType });
+  const cam = new THREE.CubeCamera(0.1, 20000, cube);
+  cam.position.set(...at);
+  return () => {
+    const auto = renderer.autoClear;
+    renderer.autoClear = true;
+    cam.update(renderer, scene);
+    renderer.autoClear = auto;
+    env.userData.pmrem.fromCubemap(cube.texture, env.renderTarget);
+  };
 }
 
 /** Lightning: seeded strike times, a flicker of 2 to 4 return strokes, and

@@ -171,6 +171,121 @@ export function pathClearance(path, solids, n = 240) {
   return least;
 }
 
+/** The walk the page plays by itself when the walker stands still on the way
+ *  (PLACE.stops: [{ at, for, look }], `at` a point of the path, `for` so many
+ *  seconds). Without stops the walk is spread evenly over the stage's
+ *  duration; with them it is a person's: BODY.walk by distance, slowing into
+ *  each stop over `ease` seconds and setting off again as slowly, and
+ *  whatever is left of the duration is spent standing at the last point.
+ *  When the duration is too short for that the walking is hurried to fit
+ *  (`hurried`, and `speed` says how fast it became).
+ *
+ *  Returns { total, speed, hurried, arrive, end, at }: metres of path, the
+ *  walking speed, the second each stop is reached (in the order given), the
+ *  second the last point is reached, and at(t) -> { u, x, z, speed, stop,
+ *  stand }: where the walker is at second t, how fast, the stop being stood
+ *  at, come to or left (its index in `stops`, -1 for none, stops.length for
+ *  the end of the walk), and how far the body has come to rest there (0
+ *  walking, 1 standing). */
+export function walkTimeline(path, { speed = 1.4, stops = [], duration = 24, ease = 0.9 } = {}) {
+  const n = path.length - 1, per = 48, N = n * per;
+  const len = new Float64Array(N + 1);
+  let p = pathAt(path, 0);
+  for (let i = 1; i <= N; i++) {
+    const q = pathAt(path, i / N);
+    len[i] = len[i - 1] + Math.hypot(q[0] - p[0], q[1] - p[1]);
+    p = q;
+  }
+  const total = len[N];
+  // how far along (0..1) a distance is
+  const uOf = (d) => {
+    if (d <= 0) return 0;
+    if (d >= total) return 1;
+    let a = 0, b = N;
+    while (b - a > 1) {
+      const m = (a + b) >> 1;
+      if (len[m] <= d) a = m;
+      else b = m;
+    }
+    return (a + (d - len[a]) / Math.max(1e-9, len[b] - len[a])) / N;
+  };
+  // the stops in the order they are met; one at the first point is a wait
+  // before setting off, one at the last adds to the standing there
+  const met = stops
+    .map((st, i) => ({ i, at: Math.round(st.at), wait: Math.max(0, st.for ?? 0) }))
+    .filter((st) => st.at >= 0 && st.at <= n)
+    .sort((a, b) => a.at - b.at);
+  const held = met.reduce((s, st) => s + st.wait, 0);
+  // the legs between standing points: from d0 to d1 metres along, eased at
+  // the start (in) when it sets off from standing, at the end (out) always
+  const legs = [];
+  let from = 0, standing = false;
+  for (const st of met) {
+    const d = len[st.at * per];
+    if (d > from + 1e-6 || !legs.length) legs.push({ d0: from, d1: d, in: standing, out: d > from + 1e-6, stop: st, wait: st.wait, all: [st] });
+    else {
+      // a second stop at the same point adds to the wait there
+      const leg = legs[legs.length - 1];
+      leg.wait += st.wait;
+      leg.all.push(st);
+    }
+    from = d;
+    standing = true;
+  }
+  if (total > from + 1e-6) legs.push({ d0: from, d1: total, in: standing, out: true, stop: null, wait: 0, all: [] });
+  const lay = (v) => {
+    let t = 0;
+    for (const leg of legs) {
+      const D = leg.d1 - leg.d0;
+      // a leg too short to reach walking pace is eased over what it has
+      const want = ((leg.in ? ease : 0) + (leg.out ? ease : 0)) / 2;
+      const k = D <= 0 ? 0 : Math.min(1, D / Math.max(1e-9, v * want));
+      leg.a0 = leg.in ? ease * k : 0;
+      leg.a1 = leg.out ? ease * k : 0;
+      leg.v = v;
+      leg.t0 = t;
+      leg.T = D <= 0 ? 0 : D / v + (leg.a0 + leg.a1) / 2;
+      t += leg.T;
+      leg.hold0 = t;
+      t += leg.wait;
+      leg.hold1 = t;
+    }
+    return t;
+  };
+  let v = speed, end = lay(v), hurried = false;
+  if (end > duration && total > 0) {
+    // too long for the stage: walk faster, by the time the walking has
+    hurried = true;
+    for (let i = 0; i < 6 && Math.abs(end - duration) > 1e-3; i++) {
+      const walking = legs.reduce((s, leg) => s + leg.T, 0), room = Math.max(0.5, duration - held);
+      v *= walking / room;
+      end = lay(v);
+    }
+  }
+  const arrive = new Array(stops.length).fill(null);
+  for (const leg of legs) for (const st of leg.all) arrive[st.i] = leg.hold0;
+  const last = legs[legs.length - 1], reached = last ? last.hold0 : 0;
+  const here = (d, sp, stop, stand) => {
+    const u = uOf(d), [x, z] = pathAt(path, u);
+    return { u, x, z, speed: sp, stop, stand };
+  };
+  const at = (time) => {
+    const t = Math.max(0, time);
+    for (let j = 0; j < legs.length; j++) {
+      const leg = legs[j], endStop = leg.stop ? leg.stop.i : stops.length;
+      if (t < leg.t0 + leg.T) {
+        const s = t - leg.t0, back = leg.T - s;
+        if (s < leg.a0) return here(leg.d0 + (leg.v * s * s) / (2 * leg.a0), (leg.v * s) / leg.a0, legs[j - 1]?.stop?.i ?? -1, 1 - s / leg.a0);
+        if (back < leg.a1) return here(leg.d1 - (leg.v * back * back) / (2 * leg.a1), (leg.v * back) / leg.a1, endStop, 1 - back / leg.a1);
+        return here(leg.d0 + (leg.v * leg.a0) / 2 + leg.v * (s - leg.a0), leg.v, -1, 0);
+      }
+      if (t < leg.hold1 || j === legs.length - 1) return here(leg.d1, 0, endStop, 1);
+    }
+    return here(0, 0, -1, 0);
+  };
+  return { total, speed: v, hurried, arrive, end: reached, at };
+}
+
 // ---- the lens, and the shake that builds a sharp picture over a few frames ----
 /** The lens's barrel distortion: how hard the polynomial bends (config.js). */
 export const LENS_K = BODY.lens;

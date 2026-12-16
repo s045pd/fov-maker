@@ -42,7 +42,7 @@ A new scene differs from every scene in [references/scenes.md](references/scenes
 | No lamps at all: a hillside, a headlamp, night vision, a black frame metered | `WORLD.terrain`, `BODY.headlamp`, `BODY.nvg`, `BODY.meter` ([kit.md](references/kit.md#a-night-with-no-lamps-uneven-ground-a-headlamp-night-vision)) | Yes: the forest |
 | A channel that glows from within (water or lava), open flames, flicker, ash and embers | `WORLD.river`, `flicker`, `buildFlames`, `buildCinders` ([kit.md](references/kit.md#a-river-that-glows-lava-and-open-fire)) | Yes: the river city, the fortress |
 | A dust storm in dry air: gust fronts, sand running over the ground and past the lens | `MEDIA.dust`, `WEATHER.ash`, `WEATHER.gusts` as `{ sound, shake, drive }` ([light-air-water.md](references/light-air-water.md#5-light-in-the-air)) | No: one scene made to test the kit |
-| A clear day's sun, standing still | `DAY.sun` ([kit.md](references/kit.md#a-clear-day-the-sun)) | No: a test yard only |
+| A clear day's sun, standing still, and what it lights second-hand on level ground: sky under a thing on legs, the ground's bounce on walls and undersides, reflections of the place itself | `DAY.sun`, `PLACE.reflect` ([kit.md](references/kit.md#a-clear-day-the-sun)) | No: a test yard, and one scene still being made |
 | Roofs to walk under; up to two lamps that move | a blocker with `y0` ([light-air-water.md](references/light-air-water.md#3-shadows-baked-once-and-the-25d-rule)); a lamp's `move` ([kit.md](references/kit.md#lamps-lightsjs)) | No: a test yard only |
 | Steps, platforms, ramps | `--with floors` ([modules.md](references/modules.md#floors-floorsjs-steps-platforms-and-ramps)) | No: a test yard only |
 | Uneven ground under lamps | `--with slopes` and `WORLD.terrain` ([modules.md](references/modules.md#slopes-slopesjs-uneven-ground-under-lamps)) | The module on a test yard only; the mushroom wood hangs ten lamps over terrain of its own |
@@ -102,7 +102,7 @@ Take the modules the place needs now. Where they asked for **the plan in 2D firs
 
 1. **`config.js`**: `ASKED`, the brief, the weather in a line, the extents; delete `sample: true`.
 2. **`scene.js`**: every thing at its real size and in its real shape (on its agreed footprint, where there is a plan) as seen from a few steps away (a gable's pitch, a skip's raked ends, a doorway's depth, steps and kerbs), what stops a walker (`BLOCKERS`), the lamps (where they hang and point, how wide they throw, the lux under them: settled here, not in lookdev), the `PATH` and the six `SHOTS`. Where animals or people live and walk goes on the drawing as labels; what moves is not drawn. These are the scene's own models, not stand-ins ([kit.md](references/kit.md#scenejs)).
-3. **The walk at a walking pace**: `PLACE.duration` about the path's length over `BODY.walk`, the points about evenly spaced.
+3. **The walk at a walking pace**: `PLACE.duration` about the path's length over `BODY.walk`, the points about evenly spaced. Where the walker stands still on the way (to watch something happen), say so in `PLACE.stops` and add their seconds ([kit.md](references/kit.md#scenejs)).
 4. **The words**: rewrite the comment at the head of each file you change, and the title, description and note in `index.html`; the kit's words describe another place. Keep the `Powered by https://skillbay.dev` line at the top of every file and the corner link in `index.html`.
 5. **The labels** and a sentence of what each frame sees, in `<app>/scripts/showcase/sketch-<slug>.json`.
 
@@ -112,7 +112,7 @@ No light, material, weather or close detail yet. Draw it (each round also report
 node <skill>/scripts/sketch.mjs <slug> --walk     # the sheet (plan + six frames through the scene's own lens), the close-ups and the walk, in lines
 ```
 
-Send the sheet, the close-ups (the main things one by one, close: `scene.js` `CLOSEUPS` names them; [sketch.md](references/sketch.md#close-ups)) and the walk, change the models on the notes and draw again (a new round; what changed is red), and record the yes: `sketch.mjs <slug> --approve "their words"`. A shape is cheapest to change now ([references/sketch.md](references/sketch.md)).
+Send the sheet, the close-ups (the main things one by one, close: `scene.js` `CLOSEUPS` names them; [sketch.md](references/sketch.md#close-ups)), where the place is judged thing by thing each thing alone from every side (`--objects`; [sketch.md](references/sketch.md#every-thing-on-its-own)), and the walk, change the models on the notes and draw again (a new round; what changed is red), and record the yes: `sketch.mjs <slug> --approve "their words"`. A shape is cheapest to change now ([references/sketch.md](references/sketch.md)).
 
 ### 3. Let them walk it in lines (second yes)
 

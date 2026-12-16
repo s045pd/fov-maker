@@ -31,7 +31,10 @@ const KEY = `log2(${f(BODY.key)})`, LIFT = f(BODY.lift), WHITE = f(BODY.white);
 // the most the camera stops down: a floodlit night needs eight stops under
 // the meter's grey, an overcast day on snow nearer fourteen, a sunny one
 // sixteen (sunlit paving is some 5,000 cd/m2)
-const EV_MIN = SUN ? -17 : DAY ? -14 : -8, EVMIN = f(EV_MIN);
+// (BODY.evMin: a camera that cannot stop down that far. A small fixed-aperture
+// camera runs out of shutter two or three stops under a sunlit street, and
+// whatever is brighter than that burns out for as long as it lasts)
+const EV_MIN = BODY.evMin ?? (SUN ? -17 : DAY ? -14 : -8), EVMIN = f(EV_MIN);
 // the most it opens up (BODY.evMax, in stops: the picture is the scene's
 // cd/m2 times 2^ev): where a small camera runs out of gain. A
 // lit place never gets there. With nothing lit but starlight it decides what
@@ -1269,18 +1272,24 @@ varying vec2 vUv;
 ${SAFE}
 
 // Dust on the dome (config.js WEATHER.lensDust). The grains sit a
-// centimetre from the lens, far out of focus: each is a soft flat disc with
-// a slightly brighter rim, and a wipe across the dome leaves a smear. One
-// disc to a cell, kept inside it, in three sizes. They stay where they are
-// on the picture and show only where a lamp lights them.
+// centimetre from the lens, far out of focus: each is a soft flat blot, a
+// little brighter at its rim, and a wipe across the dome leaves a smear. One
+// to a cell, kept inside it, in three sizes. No two alike: a grain of grit
+// draws a lopsided blot, a dried drop a ring with a pale middle, a streak of
+// grime a long one. They stay where they are on the picture and show only
+// where a lamp lights them.
 float fv_dustGrains(vec2 p, float n, float seed, float keep) {
   vec2 q = p * n + seed;
   vec2 id = floor(q), fq = fract(q);
   float r = mix(0.14, 0.36, fv_hash12(id + 11.7));
   vec2 ctr = r + (1.0 - 2.0 * r) * vec2(fv_hash12(id + 5.3), fv_hash12(id + 8.9));
-  float d = length(fq - ctr) / r;
-  float disc = (1.0 - smoothstep(0.8, 1.0, d)) * (0.7 + 0.3 * smoothstep(0.45, 0.9, d));
-  return disc * step(keep, fv_hash12(id + 3.1)) * (0.3 + 0.7 * fv_hash12(id + 2.2));
+  float h = fv_hash12(id + 6.1), turn = 6.2832 * fv_hash12(id + 7.7), ct = cos(turn), st = sin(turn);
+  vec2 dq = fq - ctr;
+  dq = vec2(ct * dq.x + st * dq.y, -st * dq.x + ct * dq.y) * vec2(1.0, 1.0 + 1.1 * h * h);
+  float d = length(dq) / r + (fv_noise(fq * 7.0 + id * 3.7) - 0.5) * 0.45;
+  float ring = step(0.72, fv_hash12(id + 9.4));
+  float disc = (1.0 - smoothstep(0.78, 1.0, d)) * mix(0.62 + 0.38 * smoothstep(0.3, 0.9, d), 0.25 + 0.75 * smoothstep(0.55, 0.92, d), ring);
+  return disc * step(keep, fv_hash12(id + 3.1)) * (0.2 + 0.8 * fv_hash12(id + 2.2));
 }
 float fv_lensDust(vec2 uv, float aspect) {
   vec2 p = vec2(uv.x * aspect, uv.y);
@@ -1800,9 +1809,25 @@ ${
     gainFor(avgLog) {
       return 2 ** (Math.min(EV_MAX, Math.max(EV_MIN, -avgLog + Math.log2(BODY.key))) + final.uniforms.uEV.value);
     },
+    /** Exposure compensation in stops (the meter runs on underneath). */
+    compensate(stops) {
+      final.uniforms.uEV.value = stops;
+    },
+    /** Dust on the dome, 0..1. */
+    lensDust(v) {
+      final.uniforms.uLensDust.value = v;
+    },
     /** The target the page's own exposure was last stepped into. */
     get exposure() {
       return adapt[adaptIx];
+    },
+    /** What the meter holds and the exposure it gives, in stops: read back
+     *  from the card, so for a check or a look, never every frame. */
+    reading() {
+      const px = new Uint16Array(4);
+      renderer.readRenderTargetPixels(adapt[adaptIx], 0, 0, 1, 1, px);
+      const metered = THREE.DataUtils.fromHalfFloat(px[0]);
+      return { metered, ev: Math.min(EV_MAX, Math.max(EV_MIN, -metered + Math.log2(BODY.key))) + final.uniforms.uEV.value, min: EV_MIN, max: EV_MAX };
     },
     /** Draw a full-target pass (a ShaderMaterial on VERT's triangle). */
     draw,

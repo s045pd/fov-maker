@@ -12,7 +12,10 @@
 // across each ground in turn, records every call and shot once in a fourth
 // recording (calls.wav), and measures each recording as a broadcaster would
 // (EBU R128 loudness, true peak, clipped samples) with ffmpeg: a clipped
-// sample or a true peak above -1 dBTP is a fault.
+// sample or a true peak above -1 dBTP is a fault. Where the place's sound
+// follows the place's own clock (a scene with a cues.js: something happens
+// at a set second and what is heard changes with it), a fifth recording,
+// event.wav, is that clock played through once from the page's own walk.
 //
 // Nobody who builds these scenes can hear them, and nothing in a capture or a
 // lookdev frame has sound in it. Whiteout Polar Station played two boots for
@@ -90,9 +93,13 @@ try {
       const walk = speed ?? BODY.walk;
       const snow = DAY && WEATHER.snow > 0 ? WEATHER.snow : 0;
       const seeded = (s) => () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
+      // a place whose sound follows its own clock keeps that in cues.js (references/sound.md, section 6)
+      const cuesOf = scape ? (await import(`/demos/${slug}/cues.js`).catch(() => null))?.soundCues ?? null : null;
       async function record(kind) {
+        // (a cue is played by the place, on its own clock: calls.wav leaves it to event.wav where there is one)
         const calls = kind === "calls" ? [...(scape?.calls ?? []).map((c) => ["call", c.name]), ...Object.keys(scape?.shots ?? {}).map((n) => ["shot", n])] : [];
-        const span = kind === "calls" ? 1 + calls.length * 6.5 : seconds;
+        const cues = kind === "event" ? cuesOf() : null;
+        const span = kind === "calls" ? 1 + calls.length * 6.5 : cues ? cues.seconds : seconds;
         const off = new OfflineAudioContext(2, Math.ceil(span * RATE), RATE);
         // sound.js asks its context whether it is running; an offline one only says so while it renders
         const ctx = new Proxy(off, { get: (t, k) => (k === "state" ? "running" : typeof t[k] === "function" ? t[k].bind(t) : t[k]) });
@@ -106,9 +113,9 @@ try {
         sound.start();
         window.AudioContext = Real;
         for (let k = 0; k < 400 && sound.footsteps?.pack === "wanted"; k++) await new Promise((r) => setTimeout(r, 25));
-        const sp = kind === "still" || kind === "calls" ? 0 : walk;
+        const sp0 = kind === "still" || kind === "calls" ? 0 : walk;
         const G = gaitRead ? BODY.gait ?? {} : {};
-        const freq = sp > runAbove ? G.runCadence ?? runFreq : G.cadence ?? walkFreq;
+        const freq = sp0 > runAbove ? G.runCadence ?? runFreq : G.cadence ?? walkFreq;
         const falls = [];
         let phase = 0, i = 0, seen = 0;
         // a throw inside a step leaves the render suspended for ever, with
@@ -125,12 +132,16 @@ try {
         };
         const step = () => {
           const T = i / 60;
+          // the place's own clock, where it has one: the page's own walk, standing where it stands, and its cues
+          const here = cues?.where ? cues.where(T) : null, next = cues?.where ? cues.where(T + 1 / 60) : null;
+          const sp = here ? Math.min(walk, Math.hypot(next[0] - here[0], next[1] - here[1]) * 60) : sp0;
+          if (cues) cues.play(T, sound, [here?.[0] ?? 0, BODY.eye, here?.[1] ?? 0]);
           phase += (1 / 60) * freq * Math.PI * 2 * Math.min(1, sp / full);
           // the wind comes and goes at the walker's pace (a stand-in for player.js's noise)
           const gust = Math.max(0, Math.sin(T * 0.99) * 0.5 + Math.sin(T * 2.28 + 1.7) * 0.3 + Math.sin(T * 4.06 + 0.4) * 0.2) * WEATHER.gusts;
           // walking straight on, across each of the soundscape's grounds in turn
-          const ground = grounds.length ? grounds[Math.min(grounds.length - 1, Math.floor((T / span) * grounds.length))] : null;
-          sound.update(T, { gust, speed: sp, stepPhase: phase, strikes: [], openness: 1, pos: { x: 0, y: BODY.eye, z: -sp * T }, yaw: 0, ground });
+          const ground = cues?.ground ? cues.ground() : grounds.length ? grounds[Math.min(grounds.length - 1, Math.floor((T / span) * grounds.length))] : null;
+          sound.update(T, { gust, speed: sp, stepPhase: phase, strikes: [], openness: 1, pos: here ? { x: here[0], y: BODY.eye, z: here[1] } : { x: 0, y: BODY.eye, z: -sp * T }, yaw: here ? Math.atan2(-(next[0] - here[0]), -(next[1] - here[1])) || Math.PI : 0, ground, from: cues?.from ?? null });
           // each call and shot once, in turn (and the calls' own clock held off)
           const due = calls[Math.round((T - 1) / 6.5)];
           if (due && Math.abs(T - 1 - Math.round((T - 1) / 6.5) * 6.5) < 0.5 / 60) (due[0] === "call" ? sound.call(due[1]) : sound.shot(due[1]));
@@ -176,6 +187,7 @@ try {
       };
       const still = await record("still"), boots = await record("boots"), heard = await record("walk");
       const calls = scape ? await record("calls") : null;
+      const event = cuesOf ? await record("event") : null;
       const wind = tenths(still), step = tenths(boots);
       const lead = heard.falls.map(([, phase]) => Math.PI - (phase % (Math.PI * 2)));
       return {
@@ -183,6 +195,7 @@ try {
         seconds,
         heard: heard.heard,
         calls: calls && { order: calls.order, heard: calls.heard },
+        event: event && { seconds: cuesOf().seconds, heard: event.heard, boots: event.falls.length, steps: event.steps },
         boots: heard.falls.length,
         bounces: heard.bounces,
         bootsASecond: heard.falls.length / seconds,
@@ -190,7 +203,7 @@ try {
         lead: lead.length ? [Math.min(...lead), Math.max(...lead)] : null,
         steps: heard.steps,
         loud: { windBetweenGusts: at(wind, 0.5), windInAGust: at(wind, 0.95), boot: at(step, 0.99) },
-        files: { "walk.wav": wav(heard), "boots.wav": wav(boots), "still.wav": wav(still), ...(calls ? { "calls.wav": wav(calls) } : {}) },
+        files: { "walk.wav": wav(heard), "boots.wav": wav(boots), "still.wav": wav(still), ...(calls ? { "calls.wav": wav(calls) } : {}), ...(event ? { "event.wav": wav(event) } : {}) },
       };
     },
     { slug, seconds0, speed: flags.speed ? Number(flags.speed) : null, runAbove, runFreq, walkFreq, full, gaitRead },
@@ -226,9 +239,10 @@ if (report.steps) console.log(`  ${report.steps.recorded} of ${report.steps.soun
 console.log(`  as the ear weighs it: a boot ${loud.boot.toFixed(1)} dB, the wind between gusts ${loud.windBetweenGusts.toFixed(1)} dB, in a gust ${loud.windInAGust.toFixed(1)} dB`);
 if (report.steps?.grounds) console.log(`  boots by ground: ${Object.entries(report.steps.grounds).map(([g, n]) => `${g} ${n}`).join(", ")}`);
 if (report.heard) console.log(`  calls on the walk: ${report.heard.calls.map((c) => `${c.name} at ${c.t.toFixed(0)} s from ${c.d} m${c.recorded ? "" : " (synthesised)"}`).join(", ") || "none"}`);
+if (report.event) console.log(`  event.wav, the place's own clock for ${report.event.seconds} s (cues.js): ${report.event.heard.calls.map((c) => `${c.name} at ${c.t.toFixed(1)} s${c.recorded ? "" : " (synthesised)"}`).join(", ") || "no calls"}; ${report.event.boots} boots${report.event.steps?.grounds ? ` (${Object.entries(report.event.steps.grounds).map(([g, n]) => `${g} ${n}`).join(", ")})` : ""}`);
 if (report.calls) console.log(`  calls.wav, every call and shot in turn: ${[...report.calls.heard.calls, ...report.calls.heard.shots].map((c) => `${c.name}${c.recorded ? "" : " (synthesised)"}`).join(", ")}`);
 for (const [name, m] of Object.entries(report.measured)) if (m.lufs != null) console.log(`  ${name}: ${m.lufs} LUFS, range ${m.range} LU, true peak ${m.truePeak} dBTP, ${m.clipped} samples at full scale`);
-console.log(`  ${out}: walk.wav (as it is heard), boots.wav, still.wav${report.calls ? ", calls.wav" : ""}, sound.json`);
+console.log(`  ${out}: walk.wav (as it is heard), boots.wav, still.wav${report.calls ? ", calls.wav" : ""}${report.event ? ", event.wav" : ""}, sound.json`);
 const faults = [];
 for (const [name, m] of Object.entries(report.measured)) {
   if (m.clipped > 0) faults.push(`${name}: ${m.clipped} samples at full scale (the mix clips)`);

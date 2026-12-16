@@ -658,6 +658,99 @@ export const VOICES = {
     }
     return peakTo(x, 0.5);
   },
+  // ---- a town by day, and a great blast kilometres off reaching it
+  // a town from a roof on a calm day: the far traffic of many streets as one soft wash, swelling as something heavy goes by
+  town(rate, rand) {
+    const L = 14, n = rate * L;
+    const x = looped(biquad(biquad(noise(n + rate, rand), "low", 520, 0.6, rate), "high", 70, 0.7, rate), rate);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      x[i] *= 0.7 + 0.18 * Math.sin((TAU * t) / L + 0.4) + 0.12 * Math.sin((TAU * 2 * t) / L + 2.1) ** 2;
+    }
+    return rmsTo(x, 0.03);
+  },
+  // washing on a line in a light wind: soft flaps of cloth, now one, now two together, and quiet between
+  linen(rate, rand) {
+    const L = 9, x = new Float32Array(rate * (L + 1));
+    for (let t = 0.2; t < L + 0.6; t += 0.35 + rand() * 1.3) {
+      const len = Math.floor(rate * (0.12 + rand() * 0.2)), flap = biquad(noise(len, rand), "band", 500 + rand() * 500, 0.8, rate), g = 0.4 + rand() * 0.6, i0 = Math.floor(t * rate);
+      for (let i = 0; i < len && i0 + i < x.length; i++) x[i0 + i] += flap[i] * g * bell(i / len, 0, 1);
+    }
+    return rmsTo(looped(x, rate), 0.03);
+  },
+  // one sheet on its line lifting in a gust, as a call: a soft heavy flap, then a flutter as it settles
+  flap(rate, rand) {
+    const n = Math.floor(rate * 1.3), f = 6 + rand() * 5, x = biquad(biquad(noise(n, rand), "band", 350 + rand() * 350, 0.6, rate), "high", 110, 0.7, rate);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      x[i] *= Math.min(1, t / 0.015) * Math.exp(-t / 0.07) + 0.4 * Math.min(1, t / 0.15) * Math.exp(-t / 0.35) * Math.sin(Math.PI * f * t) ** 2;
+    }
+    return peakTo(x, 0.708);
+  },
+  // the thunder that rolls on after a great boom, as a call: swells that come and go, dying away
+  roll(rate, rand) {
+    const n = Math.floor(rate * 16), x = biquad(biquad(noise(n, rand), "low", 300, 0.7, rate), "high", 40, 0.7, rate);
+    for (let i = 0; i < n; i++) {
+      const t = i / rate;
+      x[i] *= Math.min(1, t / 0.8) * Math.exp(-t / 4.5) * (0.5 + 0.5 * Math.sin(TAU * 0.3 * t + 2 * Math.sin(TAU * 0.11 * t)) ** 2);
+    }
+    return peakTo(x, 0.708);
+  },
+  // a gull overhead: a run of cries, each falling, the run falling away
+  gull(rate, rand) {
+    const parts = [], n = 4 + Math.floor(rand() * 3), f0 = 1250 + rand() * 250;
+    for (let k = 0, t = 0; k < n; k++) {
+      const d = k < 2 ? 0.42 : 0.26;
+      parts.push([tone(rate, d, (s) => f0 * (1.18 - 0.3 * (s / d) ** 2) * (1 - 0.03 * k), (s) => bell(s, 0, d) ** 0.6 * (0.8 + 0.2 * Math.sin(TAU * 55 * s)), 4, 1.1, rand), 0.9 ** k, Math.floor(t * rate)]);
+      t += d + 0.07;
+    }
+    return peakTo(echo(biquad(mix(...parts), "high", 700, 0.7, rate), rate, [[0.12, 0.12]], 0.2), 0.708);
+  },
+  // sparrows in a hedge or a trellis: a burst of dry cheeps
+  cheep(rate, rand) {
+    const parts = [];
+    for (let t = 0; t < 1.7; t += 0.09 + rand() * 0.22) {
+      const f0 = 3200 + rand() * 1500;
+      parts.push([tone(rate, 0.07, (s) => f0 * (1 + 4 * s - 60 * s * s), (s) => bell(s, 0, 0.07), 2, 1.5), 0.5 + rand() * 0.5, Math.floor(t * rate)]);
+    }
+    return peakTo(mix(...parts), 0.708);
+  },
+  // a ship's horn across a harbour: one long low blast and its echo off the town
+  horn(rate, rand) {
+    const f0 = 104 + rand() * 8;
+    const x = tone(rate, 3.2, () => f0, (t) => Math.min(1, t / 0.25) * Math.min(1, (3.2 - t) / 0.5), 9, 1.15, rand);
+    return peakTo(echo(biquad(x, "low", 900, 0.7, rate), rate, [[0.9, 0.3], [1.7, 0.15]], 0.8), 0.708);
+  },
+  // the shock of a great blast reaching the listener: a crack, the boom under
+  // it, its wind, and a thunder that rolls away (the middle of it, 150 to
+  // 700 Hz, is what a small speaker plays)
+  boom(rate, rand) {
+    const n = Math.floor(rate * 9), at = (v, i, up, down) => v * Math.min(1, i / (rate * up)) * Math.exp(-i / (rate * down));
+    const crack = biquad(noise(Math.floor(rate * 0.25), rand), "low", 2400, 0.7, rate).map((v, i) => at(v, i, 0.0005, 0.03));
+    const thud = tone(rate, 1.6, (t) => 62 - 22 * t, (t) => Math.exp(-t / 0.4) * Math.min(1, t / 0.004), 3, 1.2);
+    const rush = biquad(biquad(noise(n, rand), "low", 700, 0.6, rate), "high", 90, 0.7, rate).map((v, i) => at(v, i, 0.05, 1.5));
+    const roll = biquad(noise(n, rand), "low", 160, 0.8, rate).map((v, i) => at(v, i, 0.3, 3) * (0.7 + 0.3 * Math.sin((TAU * 1.3 * i) / rate)));
+    return peakTo(mix([crack, 1], [thud, 1.2], [rush, 1.4], [roll, 2.2]), 0.708);
+  },
+  // a street's windows going at once: one wash of breaking glass, then shards falling for a while
+  glass(rate, rand) {
+    const wash = biquad(noise(Math.floor(rate * 0.5), rand), "high", 2500, 0.7, rate).map((v, i) => v * Math.exp(-i / (rate * 0.12)));
+    const shards = grains(rate, 3.6, 500, (t) => Math.exp(-t / 0.9), 2800, 9000, rand);
+    return peakTo(echo(mix([wash, 0.8], [shards, 1]), rate, [[0.18, 0.25], [0.45, 0.12]], 0.3), 0.708);
+  },
+  // car alarms going in the streets below, far off and out of time with one another: some two-tone, some sweeping
+  alarm(rate, rand) {
+    const L = 12, x = new Float32Array(rate * (L + 1));
+    for (let k = 0; k < 7; k++) {
+      const f0 = 900 + rand() * 1700, per = 0.35 + rand() * 0.7, g = 0.3 + rand() * 0.7, t0 = rand() * per, sweep = rand() < 0.5;
+      for (let i = 0, ph = 0; i < x.length; i++) {
+        const u = ((i / rate + t0) % per) / per;
+        ph += (TAU * f0 * (sweep ? 0.8 + 0.5 * u : u < 0.5 ? 1 : 1.26)) / rate;
+        x[i] += Math.sin(ph) * g * (sweep || u < 0.45 || (u > 0.5 && u < 0.95) ? 1 : 0);
+      }
+    }
+    return rmsTo(looped(biquad(biquad(x, "low", 2600, 0.7, rate), "high", 500, 0.7, rate), rate), 0.03);
+  },
 };
 
 /**

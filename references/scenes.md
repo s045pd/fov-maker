@@ -11,7 +11,7 @@ One row in the table and one section a scene, added in the scene's own pull requ
 ## Contents
 
 1. [At a glance](#at-a-glance)
-2. [The log](#the-log): [typhoon-container-terminal](#typhoon-container-terminal), [whiteout-polar-station](#whiteout-polar-station), [night-vision-mountain-forest](#night-vision-mountain-forest), [green-river-ruined-city](#green-river-ruined-city), [lava-black-fortress](#lava-black-fortress), [foggy-royal-capital](#foggy-royal-capital), [glowing-mushroom-forest](#glowing-mushroom-forest), [mars-colony-city](#mars-colony-city)
+2. [The log](#the-log): [typhoon-container-terminal](#typhoon-container-terminal), [whiteout-polar-station](#whiteout-polar-station), [night-vision-mountain-forest](#night-vision-mountain-forest), [green-river-ruined-city](#green-river-ruined-city), [lava-black-fortress](#lava-black-fortress), [foggy-royal-capital](#foggy-royal-capital), [glowing-mushroom-forest](#glowing-mushroom-forest), [mars-colony-city](#mars-colony-city), [after-hours-museum](#after-hours-museum), [clear-day-nuclear-blast](#clear-day-nuclear-blast)
 3. [The section to copy](#the-section-to-copy)
 
 ## At a glance
@@ -26,6 +26,8 @@ One row in the table and one section a scene, added in the scene's own pull requ
 | `foggy-royal-capital` | an invented walled royal capital at 03:40 | an hour after rain: river fog in the streets, soaked setts | oil lanterns only |
 | `glowing-mushroom-forest` | an invented wood made only of mushrooms at 02:40, no moon | just after rain: fog in the hollows, drops off the caps | nothing but what glows: ten lamps under gills, a glowing roof and floor |
 | `mars-colony-city` | an invented port city on Mars at 22:40, at work | a local dust storm, and the dust each landing and launch raises | pooled road lamps, a sky and air lit by the town, a ship's engines |
+| `after-hours-museum` | a shuttered natural history museum at 01:00 | drips through the skylight and standing water on terrazzo | a flashlight, two shafts of moonlight and four emergency fittings |
+| `clear-day-nuclear-blast` | the flat roof of an apartment block in an invented port city at 11:42 | clear, dry and still, until an airburst over the city centre 6.5 km off | a high summer sun and a blue sky, then the fireball as a second sun |
 
 ## The log
 
@@ -203,6 +205,52 @@ One row in the table and one section a scene, added in the scene's own pull requ
 **What it added to the kit.** In the first pass (2026-12-06): `MEDIA.dust`, `WEATHER.gusts` as three figures, a lamp's `air` share and `glare: false`, `placeGlow`, long lit parts drawn as themselves, wear and wall-foot heaps, the walk's twelve frames in every lookdev round, clips, the install fixes. In this one: the march's ordered tile and its nine-tap filter that reads depth; a night march that keeps its light; `medium.shade`, `lampShade` and `tint`; `setLitVeil`; `WEATHER.airGlow` and `WORLD.skyFill` for a night whose sky glows; `WEATHER.lensDust`; beds a scene drives (`cue: true`, `sound.bed`); voices for far engines and the inside of a suit; and the notes on thick clouds, volumes with solids in them, glass you look in through, structure set out from one list, corners' cost, events on the place's own clock and vehicles that drive
 
 **Not tried.** A real headset (the emulator only), a phone, Safari, anyone listening to the sound live, any machine but one Apple-silicon laptop (hand-timed 9 to 14 ms a frame at 1516 × 1074, 12.5 to 14 in the thick of the dust)
+
+### `after-hours-museum`
+
+**Status.** Browser preview, 2026-12-12.
+
+**Place, hour.** Qichao Natural History Museum at 01:00. A fin whale skeleton hangs over the compass in the central court.
+
+**Weather.** Rainwater collects on the terrazzo beneath the broken skylight. Drops disturb the reflections.
+
+**Light.** A hand-held flashlight, moonlight through two openings, three amber emergency fittings and a red one at the archive door.
+
+**What the walk passes.** The ticket booth, the mineral cases in the west wing, the whale, the east wing's specimen jars and the archive.
+
+**Sound.** The hosted walk loads 38 clips for wind, drips, a creaking frame, the switch and footsteps on wet and dry stone. Web Audio supplies the sounds without those files.
+
+**Lookdev.** Thirteen rounds. The last ten revisited the exhibits and surfaces. A later pass checked the floor while turning with the flashlight off.
+
+**Colour and materials.** In the same 896 × 504 view, the median display luma of a patch of rib and a patch of wall differed by 22 levels out of 255. Warmer ivory and cooler plaster brought that difference to 69. Those numbers describe two patches in this room. Pick fresh samples for another place, hold the lights and view fixed and check the brightest parts of the exhibit for lost detail. Follow mineral stains around curved bone in three dimensions. Confine runoff to the facing side of the wall beneath the fitting.
+
+**Found only by walking it.** The archive lamp appeared on the compass through a wall. At the smallest mirror size a gap under the partition could reveal a single bright texel. Extending the solid walls below the floor in the reflection pass closed that gap. Filtering subpixel ripples and grit reduced shimmer along the waterline.
+
+**What it added to the kit.** The indoor reflection checks in [Light, air and water](light-air-water.md). The geometry and shader changes stay with this scene.
+
+**Not tried.** A physical phone, a headset or a performance run on real hardware.
+
+### `clear-day-nuclear-blast`
+
+**Released.** 1.0.0 on 2026-12-16. The first scene under a clear sun, and the first whose event turns the day's own light: the kit grew hooks for a place that drives the sun, the sky and the exposure, and the second-hand light a clear day lives on.
+
+**Place, hour.** The flat roof of an eight-storey 1980s apartment block in an invented port city, 15 by 46 m and 25 m up, at 11:42 on a summer day: a stair head, a lift motor room, a water tank on its stand, four lines of washing, two solar water heaters, a kitchen garden, a parasol and the tenants' things. Round it a whole city in code: 7,750 terraced houses in four levels of detail, the estate's other blocks, a viaduct, a gasholder, docks with cranes and a freighter, hills, and the centre 6.5 km off. A walk of 43 m north to the parapet that faces the centre, which stands still through the event
+
+**Weather.** Clear, dry and nearly still (2.5 m/s), until an airburst of about 150 kilotons over the centre at 17.5 s: a thermal pulse after Brode's fit, the fireball rising into its cloud, fires and smoke among the houses; the blast wave 16 s later as a gust of 31 m/s for under three seconds that tears the washing loose and raises dust and litter, then a slow wind in toward the cloud's foot
+
+**Light.** A sun of 95,000 lux 64 degrees up and a sky of 16,000, with what a clear day lives on besides: the sky's light under covers, the bounce off a pale roof, the place in its own reflections. Then a second sun, the fireball (2.7 × 10^7 lux at its peak, its shadows soft because it is large), and four small fires on the roof as lamps
+
+**What the walk passes.** The stair head, the tank, the washing, the solar heaters, the parasol, the garden, the parapet; the city all round, and from 17.5 s the burst ahead
+
+**Sound.** On the host site recorded with ElevenLabs (12,044 credits): the town at noon, gulls, sparrows, a horn, wings, linen in the wind, the blast, glass, its rumble, far alarms, and steps on slab and grit. In the package all synthesised. Nobody has listened to it live, only to offline recordings of the mix
+
+**Lookdev.** Ten rounds of the fifteen agreed, each with a blind critic: 3/10 for seven rounds, 4/10 in the eighth, 3/10 in the ninth and tenth. The last list: a cotton-wool cloud, square flames, a flash that reads as noon, a city that does not read as a port, stiff washing, one speckled grey on every surface. It was released at that state when asked to be. A side trial of the same roof under another renderer (WebGPU with screen-space global illumination, reflections and temporal anti-aliasing) moved the shade under raised things to about the numbers this kit already gets and left the materials as far off as before: the gap is in the surfaces, not the renderer
+
+**Found only by walking it.** No walk of the lit scene was reported before release. Timing on the target laptop found it the heaviest scene so far: 40 to 55 ms a frame at 1798 × 1168 (scene 1528 × 993), the GPU nearly all of it, and about 30 ms once the page had stepped its picture down to 1080 × 701; 27 s to the first frame on a first visit (7.8 s of it the roof's bounce, 6.7 s the first frame's shaders), 9 s on a second. Most of it stays when the picture shrinks: 905,000 triangles (the city 552,000) and the far air in every material
+
+**What it added to the kit.** Hooks for a place that turns the day's own lights (`place.update` with the renderer's sun, fill, sky, air and post, `BODY.evMin`, `study().exposure`) and a hint to a place when the visitor asked for less motion; a clear day's second-hand light (the sky under covers, the ground's bounce, reflections of the place); a walk that stops on the way (`PLACE.stops`); each thing drawn on its own (`sketch.mjs --objects`); eight new voices and `record-sound.mjs` playing a place's own clock; and the live check's air test, which now passes a day whose air adds no mottle of its own instead of failing it (`check-scene.mjs`)
+
+**Not tried.** A phone, Safari, a second laptop, a headset (none was wanted), anyone listening to the sound in the page
 
 ## The section to copy
 

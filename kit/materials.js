@@ -481,8 +481,8 @@ const FINISH = /* glsl */ `
 // nothing: what a thing is made of has to be in its colour. On paint,
 // concrete and plastic: grime in soft clouds, heavier low down, and in runs
 // down a wall; grit; long thin scuffs that show lighter, a few along the way
-// things brush past and a few across; and flecks where the paint is off, to
-// dark steel with rust at the heart of the larger ones, thickest low down.
+// things brush past and a few across; and flecks where paint is off (never
+// on concrete or stone), rust at the heart of the larger, thickest low down.
 // Every noise a threshold cuts is read at a turned place pulled about by a
 // slower one (value noise shows its square cells otherwise). `uRust` scales
 // all of it, as it scales the rust: 0 is new paint.
@@ -505,7 +505,7 @@ if (uKind < 0.5 || uKind > 5.5 && uKind < 6.5 || uKind > 7.5) {
   float scuff = smoothstep(0.93, 0.985, fv_noise(vec2(s1.x * 7.0, s1.y * 230.0))) * smoothstep(0.5, 0.72, fv_noise(s1 * 1.6 + 2.0)) * fv_res(0.008) * uRust;
   diffuseColor.rgb = mix(diffuseColor.rgb, diffuseColor.rgb * 0.5 + 0.3, scuff * 0.4);
   float fl = fv_noise(q * 30.0) * 0.6 + fv_noise(q * 83.0) * 0.4;
-  float chip = smoothstep(0.69, 0.72, fl) * smoothstep(0.4, 0.7, fv_fbm3(q * 1.9 + 11.0)) * (0.45 + 0.55 * low) * fv_res(0.012) * uRust;
+  float chip = smoothstep(0.69, 0.72, fl) * smoothstep(0.4, 0.7, fv_fbm3(q * 1.9 + 11.0)) * (0.45 + 0.55 * low) * fv_res(0.012) * uRust * step(uKind, 7.5);
   diffuseColor.rgb = mix(diffuseColor.rgb, mix(vec3(0.05, 0.045, 0.04), vec3(0.2, 0.08, 0.03), smoothstep(0.74, 0.8, fl)), chip);
   fv_r = mix(fv_r, 0.8, max(chip, grime * 0.5));
 }`;
